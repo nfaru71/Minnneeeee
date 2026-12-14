@@ -30,17 +30,15 @@ jobs:
             echo "Found zip archive: $ZIP_FILE. Extracting..."
             unzip -o "$ZIP_FILE"
           fi
-          # اگر پروژه داخل یک زیرپوشه باز شد، به پوشه اصلی منتقل شو
           if [ -d "BatVision-clean" ]; then
             cd BatVision-clean
           fi
-          gradle --no-daemon clean assembleRelease --stacktrace
+          gradle --no-daemon clean assembleDebug --stacktrace
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: BatVision-release-apk
+          name: BatVision-debug-apk
           path: |
-            **/app/build/outputs/apk/release/*.apk
             **/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
