@@ -1,4 +1,4 @@
-name: Build PhantomTouch APK
+name: Build EchoStealth APK
 
 on:
   push:
@@ -14,7 +14,11 @@ jobs:
 
       - name: Unzip Project
         run: |
-          unzip -o PhantomTouch.zip
+          if [ -f "EchoStealth.zip" ]; then
+            unzip -o EchoStealth.zip
+          elif [ -f "*.zip" ]; then
+            unzip -o *.zip
+          fi
           find . -name "gradlew" -exec chmod +x {} +
 
       - name: Set up JDK 17
@@ -25,10 +29,10 @@ jobs:
 
       - name: Build Debug APK
         run: |
-          ./gradlew assembleDebug --stacktrace || (cd PhantomTouch && ./gradlew assembleDebug --stacktrace)
+          ./gradlew assembleDebug --stacktrace || (cd EchoStealth && ./gradlew assembleDebug --stacktrace)
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: PhantomTouch-debug
+          name: EchoStealth-debug
           path: '**/build/outputs/apk/debug/*.apk'
