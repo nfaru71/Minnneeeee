@@ -12,10 +12,14 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Download & Extract ZIP from release or repo
+      - name: Auto Extract ZIP
         run: |
-          echo "Setting up workspace..."
-          ls -la
+          ZIP_NAME=$(find . -maxdepth 1 -name "*.zip" | head -n 1)
+          if [ -n "$ZIP_NAME" ]; then
+            echo "Unzipping $ZIP_NAME..."
+            unzip -o "$ZIP_NAME" -d .
+          fi
+          chmod +x gradlew || true
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
