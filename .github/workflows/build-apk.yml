@@ -27,11 +27,11 @@ jobs:
           gradle-version: '8.2'
 
       - name: Build Debug APK
+        working-directory: WhereAreYou-app
         run: gradle assembleDebug
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: WhereAreYou-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
-
+          path: WhereAreYou-app/app/build/outputs/apk/debug/app-debug.apk
