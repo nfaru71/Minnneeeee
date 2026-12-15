@@ -18,7 +18,6 @@ jobs:
           if ls *.zip 1> /dev/null 2>&1; then
             echo "Zip file detected. Extracting..."
             unzip -o -q *.zip
-            # If files were unpacked into a subdirectory, move them to root
             if [ ! -f "build.gradle" ] && [ -d "BatRadar" ]; then
               cp -r BatRadar/* .
             fi
@@ -31,14 +30,10 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v3
-        with:
-          gradle-version: '8.2'
-          cache-disabled: true
-
-      - name: Build Debug APK
-        run: gradle assembleDebug --no-daemon --stacktrace
+      - name: Build Debug APK with Gradle
+        run: |
+          # اطمینان از وجود مخازن کامل برای دانلود بسته‌ها
+          gradle assembleDebug --no-daemon --stacktrace
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
