@@ -26,12 +26,20 @@ jobs:
         with:
           gradle-version: '8.2'
 
-      - name: Build Debug APK
-        working-directory: WhereAreYou-app
-        run: gradle assembleDebug
+      - name: Locate project and Build
+        run: |
+          echo "=== لیست ساختار مخزن ==="
+          find . -maxdepth 3 -not -path '*/.*'
+          
+          # پیدا کردن خودکار مسیر پروژه بر اساس settings.gradle
+          PROJECT_DIR=$(dirname $(find . -name "settings.gradle" | head -n 1))
+          echo "پروژه در این مسیر پیدا شد: $PROJECT_DIR"
+          
+          cd "$PROJECT_DIR"
+          gradle assembleDebug
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: WhereAreYou-debug-apk
-          path: WhereAreYou-app/app/build/outputs/apk/debug/app-debug.apk
+          path: "**/app/build/outputs/apk/debug/*.apk"
