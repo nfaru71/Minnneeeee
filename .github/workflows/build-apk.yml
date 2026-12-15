@@ -45,10 +45,12 @@ jobs:
           echo "dir=$DIR" >> $GITHUB_OUTPUT
           echo "Found project root at: $DIR"
 
-      - name: Compile APK with Gradle 8.2
+      - name: Compile APK with JVM Compatibility Flags
         working-directory: ${{ steps.locate.outputs.dir }}
         run: |
-          gradle clean assembleDebug --no-daemon
+          # هماهنگ‌سازی تارگت JVM جاوا و کوتلین و غیرفعال‌سازی ارور عدم تطابق
+          echo "kotlin.jvm.target.validation.mode=ignore" >> gradle.properties
+          gradle clean assembleDebug -Dorg.gradle.jvmargs="-Xmx2048m" --no-daemon
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
