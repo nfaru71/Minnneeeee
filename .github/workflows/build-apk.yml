@@ -19,11 +19,17 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Extract ZIP if present
+      - name: Install and Force Gradle 8.2
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.2'
+
+      - name: Extract ZIP files
         run: |
           for f in *.zip; do
             if [ -f "$f" ]; then
-              unzip -o "$f"
+              echo "Extracting $f ..."
+              unzip -o -q "$f"
             fi
           done
 
@@ -32,25 +38,20 @@ jobs:
         run: |
           TARGET=$(find . -name "settings.gradle" -o -name "settings.gradle.kts" | head -n 1)
           if [ -z "$TARGET" ]; then
-            echo "Project not found!"
+            echo "settings.gradle not found!"
             exit 1
           fi
           DIR=$(dirname "$TARGET")
           echo "dir=$DIR" >> $GITHUB_OUTPUT
-          echo "Found project at: $DIR"
+          echo "Found project root at: $DIR"
 
-      - name: Build with Project Gradle Wrapper
+      - name: Compile APK with Gradle 8.2
         working-directory: ${{ steps.locate.outputs.dir }}
         run: |
-          # اگر فایل gradlew وجود نداشت با نسخه سازگار 8.2 بساز
-          if [ ! -f "./gradlew" ]; then
-            gradle wrapper --gradle-version 8.2
-          fi
-          chmod +x ./gradlew
-          ./gradlew assembleDebug --no-daemon
+          gradle clean assembleDebug --no-daemon
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AudioSpectrumAnalyzer-debug
+          name: AudioSpectrumAnalyzer-APK
           path: "**/build/outputs/apk/debug/*.apk"
