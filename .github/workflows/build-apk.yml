@@ -45,11 +45,16 @@ jobs:
           echo "dir=$DIR" >> $GITHUB_OUTPUT
           echo "Found project root at: $DIR"
 
-      - name: Compile APK with JVM Compatibility Flags
+      - name: Auto-patch Kotlin typo and Compile
         working-directory: ${{ steps.locate.outputs.dir }}
         run: |
-          # هماهنگ‌سازی تارگت JVM جاوا و کوتلین و غیرفعال‌سازی ارور عدم تطابق
+          # اصلاح خط ۴۲ کوتلین به صورت کاملاً خودکار
+          find . -name "MainActivity.kt" -exec sed -i 's/text = if (paused) "RESUME" else "PAUSE"/(it as android.widget.Button).text = if (paused) "RESUME" else "PAUSE"/g' {} +
+          
+          # خاموش کردن خطای تطابق JVM
           echo "kotlin.jvm.target.validation.mode=ignore" >> gradle.properties
+          
+          # ساخت نهایی APK
           gradle clean assembleDebug -Dorg.gradle.jvmargs="-Xmx2048m" --no-daemon
 
       - name: Upload APK Artifact
