@@ -19,7 +19,7 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Extract Project Zip if needed
+      - name: Extract ZIP if present
         run: |
           for f in *.zip; do
             if [ -f "$f" ]; then
@@ -27,23 +27,24 @@ jobs:
             fi
           done
 
-      - name: Locate Build Root
-        id: find_root
+      - name: Locate Project Root
+        id: locate
         run: |
-          TARGET=$(find . -maxdepth 3 -name "build.gradle" -o -name "build.gradle.kts" | head -n 1)
+          TARGET=$(find . -name "settings.gradle" -o -name "settings.gradle.kts" | head -n 1)
           if [ -z "$TARGET" ]; then
-            echo "Error: build.gradle not found!"
+            echo "Project not found!"
             exit 1
           fi
           DIR=$(dirname "$TARGET")
-          echo "project_dir=$DIR" >> $GITHUB_OUTPUT
-          echo "Found project directory: $DIR"
+          echo "dir=$DIR" >> $GITHUB_OUTPUT
+          echo "Found project at: $DIR"
 
-      - name: Build with Gradle
-        working-directory: ${{ steps.find_root.outputs.project_dir }}
+      - name: Build with Project Gradle Wrapper
+        working-directory: ${{ steps.locate.outputs.dir }}
         run: |
+          # اگر فایل gradlew وجود نداشت با نسخه سازگار 8.2 بساز
           if [ ! -f "./gradlew" ]; then
-            gradle wrapper --gradle-version 8.4
+            gradle wrapper --gradle-version 8.2
           fi
           chmod +x ./gradlew
           ./gradlew assembleDebug --no-daemon
