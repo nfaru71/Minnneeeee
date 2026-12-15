@@ -26,14 +26,14 @@ jobs:
         with:
           gradle-version: '8.2'
 
-      - name: Locate project and Build
+      - name: Extract zip and Build APK
         run: |
-          echo "=== لیست ساختار مخزن ==="
-          find . -maxdepth 3 -not -path '*/.*'
+          # استخراج خودکار فایل زیپ
+          unzip -o WhereAreYou-app.zip
           
-          # پیدا کردن خودکار مسیر پروژه بر اساس settings.gradle
+          # پیدا کردن مسیر فایل settings.gradle
           PROJECT_DIR=$(dirname $(find . -name "settings.gradle" | head -n 1))
-          echo "پروژه در این مسیر پیدا شد: $PROJECT_DIR"
+          echo "پروژه در این پوشه استخراج شد: $PROJECT_DIR"
           
           cd "$PROJECT_DIR"
           gradle assembleDebug
