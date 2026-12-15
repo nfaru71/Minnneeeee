@@ -28,8 +28,14 @@ jobs:
 
       - name: Extract zip and Build APK
         run: |
-          # استخراج خودکار فایل زیپ
-          unzip -o WhereAreYou-app.zip
+          # پیدا کردن خودکار فایل زیپ بدون وابستگی به اسم فایل
+          ZIP_FILE=$(find . -maxdepth 1 -name "*.zip" | head -n 1)
+          if [ -z "$ZIP_FILE" ]; then
+            echo "خطا: هیچ فایل زیپی پیدا نشد!"
+            exit 1
+          fi
+          echo "در حال استخراج: $ZIP_FILE"
+          unzip -o "$ZIP_FILE"
           
           # پیدا کردن مسیر فایل settings.gradle
           PROJECT_DIR=$(dirname $(find . -name "settings.gradle" | head -n 1))
