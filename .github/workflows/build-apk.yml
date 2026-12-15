@@ -48,30 +48,20 @@ jobs:
       - name: Fix Kotlin Code & Compile APK
         working-directory: ${{ steps.locate.outputs.dir }}
         run: |
-          # پیدا کردن فایل MainActivity.kt و اصلاح خط دکمه با تعریف متغیر btn
-          python3 -c '
-          import os
-          for root, dirs, files in os.walk("."):
-              for file in files:
-                  if file == "MainActivity.kt":
-                      path = os.path.join(root, file)
-                      with open(path, "r", encoding="utf-8") as f:
-                          content = f.read()
-                      # اصلاح کد دکمه مکث/ادامه
-                      content = content.replace(
-                          "setOnClickListener {\n                    paused = !paused\n                    text = if (paused) \"RESUME\" else \"PAUSE\"",
-                          "val btn = this\n            setOnClickListener {\n                    paused = !paused\n                    btn.text = if (paused) \"RESUME\" else \"PAUSE\""
-                      )
-                      # روش جایگزین کلی‌تر برای اطمینان
-                      content = content.replace("text = if (paused)", "(this as android.widget.Button).text = if (paused)")
-                      with open(path, "w", encoding="utf-8") as f:
-                          f.write(content)
-          '
-
+          # اصلاح مستقیم خط ۴۲ در فایل MainActivity.kt
+          FILE=$(find . -name "MainActivity.kt" | head -n 1)
+          echo "Patching file: $FILE"
+          
+          # جایگزینی کلمه text با تعیین صریح دکمه
+          sed -i 's/\btext = if (paused)/(it as android.widget.Button).text = if (paused)/g' "$FILE"
+          
+          # چاپ خطوط جهت اطمینان از اصلاح
+          grep -n "paused" "$FILE" || true
+          
           # خاموش کردن خطای تطابق JVM
           echo "kotlin.jvm.target.validation.mode=ignore" >> gradle.properties
           
-          # ساخت نهایی APK
+          # ساخت APK
           gradle clean assembleDebug -Dorg.gradle.jvmargs="-Xmx2048m" --no-daemon
 
       - name: Upload APK Artifact
