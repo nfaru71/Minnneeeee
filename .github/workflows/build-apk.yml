@@ -48,21 +48,27 @@ jobs:
       - name: Python Fix and Compile
         working-directory: ${{ steps.locate.outputs.dir }}
         run: |
-          # اصلاح قطعی خط ۴۲ با اسکریپت پایتون
+          # اصلاح دقیق خط دکمه در MainActivity.kt با پایتون
           python3 -c '
           import glob
           for path in glob.glob("**/MainActivity.kt", recursive=True):
-              print(f"Checking {path}")
               with open(path, "r", encoding="utf-8") as f:
                   code = f.read()
               
-              # اصلاح خطاهای احتمالی Unresolved reference: text
-              if "text = if" in code:
-                  # جایگزینی امن با دسترسی به it یا تعریف متغیر
-                  code = code.replace("text = if", "(it as android.widget.Button).text = if")
+              # جایگزینی دقیق تکه کد خراب با نمونه صحیح متغیر دار
+              old_snippet = "val button=Button(this).apply { text=\"PAUSE\" }; button.setOnClickListener { paused=!paused; text=if(paused) \"RESUME\" else \"PAUSE\"; if(!paused) startCapture() }"
+              new_snippet = "val button=Button(this).apply { text=\"PAUSE\" }; button.setOnClickListener { paused=!paused; button.text=if(paused) \"RESUME\" else \"PAUSE\"; if(!paused) startCapture() }"
+              
+              if old_snippet in code:
+                  code = code.replace(old_snippet, new_snippet)
                   with open(path, "w", encoding="utf-8") as f:
                       f.write(code)
-                  print(f"Successfully patched {path}")
+                  print(f"Patched successfully: {path}")
+              else:
+                  print("Warning: exact snippet not found, trying general replace")
+                  code = code.replace("text=if(paused)", "button.text=if(paused)")
+                  with open(path, "w", encoding="utf-8") as f:
+                      f.write(code)
           '
 
           # خاموش کردن خطای تطابق JVM
