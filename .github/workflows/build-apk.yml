@@ -45,19 +45,26 @@ jobs:
           echo "dir=$DIR" >> $GITHUB_OUTPUT
           echo "Found project root at: $DIR"
 
-      - name: Fix Kotlin Code & Compile APK
+      - name: Python Fix and Compile
         working-directory: ${{ steps.locate.outputs.dir }}
         run: |
-          # اصلاح مستقیم خط ۴۲ در فایل MainActivity.kt
-          FILE=$(find . -name "MainActivity.kt" | head -n 1)
-          echo "Patching file: $FILE"
-          
-          # جایگزینی کلمه text با تعیین صریح دکمه
-          sed -i 's/\btext = if (paused)/(it as android.widget.Button).text = if (paused)/g' "$FILE"
-          
-          # چاپ خطوط جهت اطمینان از اصلاح
-          grep -n "paused" "$FILE" || true
-          
+          # اصلاح قطعی خط ۴۲ با اسکریپت پایتون
+          python3 -c '
+          import glob
+          for path in glob.glob("**/MainActivity.kt", recursive=True):
+              print(f"Checking {path}")
+              with open(path, "r", encoding="utf-8") as f:
+                  code = f.read()
+              
+              # اصلاح خطاهای احتمالی Unresolved reference: text
+              if "text = if" in code:
+                  # جایگزینی امن با دسترسی به it یا تعریف متغیر
+                  code = code.replace("text = if", "(it as android.widget.Button).text = if")
+                  with open(path, "w", encoding="utf-8") as f:
+                      f.write(code)
+                  print(f"Successfully patched {path}")
+          '
+
           # خاموش کردن خطای تطابق JVM
           echo "kotlin.jvm.target.validation.mode=ignore" >> gradle.properties
           
