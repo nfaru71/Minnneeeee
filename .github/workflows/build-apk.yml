@@ -19,42 +19,34 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Extract ZIP if uploaded as archive
+      - name: Extract Project Zip if needed
         run: |
-          echo "Listing all files in root:"
-          ls -la
-          # اگر فایل زیپ در مخزن آپلود شده باشد، آن را خودکار استخراج می‌کند
           for f in *.zip; do
             if [ -f "$f" ]; then
-              echo "Found zip file: $f, extracting..."
               unzip -o "$f"
             fi
           done
 
-      - name: Auto-locate Project and Build
+      - name: Locate Build Root
+        id: find_root
         run: |
-          echo "Searching for settings.gradle..."
-          TARGET_FILE=$(find . -name "settings.gradle" -o -name "settings.gradle.kts" | head -n 1)
-          
-          if [ -z "$TARGET_FILE" ]; then
-            echo "ERROR: Neither settings.gradle nor build.gradle found anywhere in repo!"
-            find . -maxdepth 4
+          TARGET=$(find . -maxdepth 3 -name "build.gradle" -o -name "build.gradle.kts" | head -n 1)
+          if [ -z "$TARGET" ]; then
+            echo "Error: build.gradle not found!"
             exit 1
           fi
+          DIR=$(dirname "$TARGET")
+          echo "project_dir=$DIR" >> $GITHUB_OUTPUT
+          echo "Found project directory: $DIR"
 
-          PROJECT_DIR=$(dirname "$TARGET_FILE")
-          echo "Navigating to project root: $PROJECT_DIR"
-          cd "$PROJECT_DIR"
-
-          if [ -f "./gradlew" ]; then
-            chmod +x ./gradlew
-            ./gradlew assembleDebug --no-daemon --stacktrace
-          else
-            echo "gradlew not found, generating wrapper..."
+      - name: Build with Gradle
+        working-directory: ${{ steps.find_root.outputs.project_dir }}
+        run: |
+          if [ ! -f "./gradlew" ]; then
             gradle wrapper --gradle-version 8.4
-            chmod +x ./gradlew
-            ./gradlew assembleDebug --no-daemon --stacktrace
           fi
+          chmod +x ./gradlew
+          ./gradlew assembleDebug --no-daemon
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
