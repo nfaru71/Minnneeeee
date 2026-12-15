@@ -19,26 +19,39 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v3
+      - name: Extract ZIP if uploaded as archive
+        run: |
+          echo "Listing all files in root:"
+          ls -la
+          # اگر فایل زیپ در مخزن آپلود شده باشد، آن را خودکار استخراج می‌کند
+          for f in *.zip; do
+            if [ -f "$f" ]; then
+              echo "Found zip file: $f, extracting..."
+              unzip -o "$f"
+            fi
+          done
 
       - name: Auto-locate Project and Build
         run: |
-          echo "Locating build.gradle or settings.gradle..."
-          PROJECT_DIR=$(find . -maxdepth 3 -name "settings.gradle" -o -name "build.gradle" | head -n 1 | xargs -r dirname)
+          echo "Searching for settings.gradle..."
+          TARGET_FILE=$(find . -name "settings.gradle" -o -name "settings.gradle.kts" | head -n 1)
           
-          if [ -z "$PROJECT_DIR" ]; then
-            PROJECT_DIR="."
+          if [ -z "$TARGET_FILE" ]; then
+            echo "ERROR: Neither settings.gradle nor build.gradle found anywhere in repo!"
+            find . -maxdepth 4
+            exit 1
           fi
-          echo "Building in directory: $PROJECT_DIR"
+
+          PROJECT_DIR=$(dirname "$TARGET_FILE")
+          echo "Navigating to project root: $PROJECT_DIR"
           cd "$PROJECT_DIR"
-          
+
           if [ -f "./gradlew" ]; then
             chmod +x ./gradlew
             ./gradlew assembleDebug --no-daemon --stacktrace
           else
-            echo "gradlew not found, using global gradle wrapper setup..."
-            gradle wrapper
+            echo "gradlew not found, generating wrapper..."
+            gradle wrapper --gradle-version 8.4
             chmod +x ./gradlew
             ./gradlew assembleDebug --no-daemon --stacktrace
           fi
