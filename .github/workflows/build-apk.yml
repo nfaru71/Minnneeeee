@@ -45,12 +45,29 @@ jobs:
           echo "dir=$DIR" >> $GITHUB_OUTPUT
           echo "Found project root at: $DIR"
 
-      - name: Auto-patch Kotlin typo and Compile
+      - name: Fix Kotlin Code & Compile APK
         working-directory: ${{ steps.locate.outputs.dir }}
         run: |
-          # اصلاح خط ۴۲ کوتلین به صورت کاملاً خودکار
-          find . -name "MainActivity.kt" -exec sed -i 's/text = if (paused) "RESUME" else "PAUSE"/(it as android.widget.Button).text = if (paused) "RESUME" else "PAUSE"/g' {} +
-          
+          # پیدا کردن فایل MainActivity.kt و اصلاح خط دکمه با تعریف متغیر btn
+          python3 -c '
+          import os
+          for root, dirs, files in os.walk("."):
+              for file in files:
+                  if file == "MainActivity.kt":
+                      path = os.path.join(root, file)
+                      with open(path, "r", encoding="utf-8") as f:
+                          content = f.read()
+                      # اصلاح کد دکمه مکث/ادامه
+                      content = content.replace(
+                          "setOnClickListener {\n                    paused = !paused\n                    text = if (paused) \"RESUME\" else \"PAUSE\"",
+                          "val btn = this\n            setOnClickListener {\n                    paused = !paused\n                    btn.text = if (paused) \"RESUME\" else \"PAUSE\""
+                      )
+                      # روش جایگزین کلی‌تر برای اطمینان
+                      content = content.replace("text = if (paused)", "(this as android.widget.Button).text = if (paused)")
+                      with open(path, "w", encoding="utf-8") as f:
+                          f.write(content)
+          '
+
           # خاموش کردن خطای تطابق JVM
           echo "kotlin.jvm.target.validation.mode=ignore" >> gradle.properties
           
