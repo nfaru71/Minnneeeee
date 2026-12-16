@@ -56,9 +56,7 @@ public class MainActivity extends Activity {
         net.execute(()->{ try {
             server=new ServerSocket(8888);
             String local="IP گوشی را از تنظیمات Wi‑Fi ببینید";
-            runOnUiThread(()->status.setText("میزبان فعال است • پورت 8888
-"+local+"
-گوشی مهمان باید به همین Wi‑Fi/هات‌اسپات وصل باشد."));
+            runOnUiThread(()->status.setText("میزبان فعال است • پورت 8888\\n"+local+"\\nگوشی مهمان باید به همین Wi-Fi/هات‌اسپات وصل باشد."));
             while(!isFinishing()){ Socket s=server.accept(); socket=s; runOnUiThread(()->status.setText("یک بازیکن متصل شد: "+s.getInetAddress().getHostAddress())); }
         } catch(Exception ex){runOnUiThread(()->status.setText("خطای میزبان: "+ex.getMessage()));}});
     }
