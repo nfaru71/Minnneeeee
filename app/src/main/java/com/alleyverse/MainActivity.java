@@ -5,69 +5,157 @@ import android.os.Bundle;
 import android.graphics.Color;
 import android.view.Gravity;
 import android.view.View;
-import android.view.MotionEvent;
+import android.view.WindowManager;
 import android.widget.*;
-import java.io.*;
 import java.net.*;
-import java.util.concurrent.*;
-import android.opengl.GLSurfaceView;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
-    private ExecutorService net = Executors.newSingleThreadExecutor();
+    private ExecutorService network = Executors.newCachedThreadPool();
     private ServerSocket server;
     private Socket socket;
     private TextView status;
-    private EditText ip;
-    private volatile float moveX=0, moveY=0, lookX=0, lookY=0;
-    private GameView game;
+    private EditText ipInput;
 
-    @Override public void onCreate(Bundle b) {
-        super.onCreate(b);
-        getWindow().getDecorView().setSystemUiVisibility(5894|1024|512);
-        FrameLayout root = new FrameLayout(this);
-        game = new GameView(this);
-        root.addView(game);
-        LinearLayout panel = new LinearLayout(this);
-        panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(18,18,18,18);
-        panel.setBackgroundColor(0x990e1724);
-        TextView title = new TextView(this); title.setText("ALLEYVERSE  •  LAN"); title.setTextColor(Color.WHITE); title.setTextSize(18); title.setGravity(Gravity.CENTER);
-        panel.addView(title);
-        status = new TextView(this); status.setText("برای بازی، میزبان یا اتصال را انتخاب کن"); status.setTextColor(Color.WHITE); panel.addView(status);
-        LinearLayout actions = new LinearLayout(this);
-        Button host = new Button(this); host.setText("میزبان شو");
-        Button join = new Button(this); join.setText("اتصال");
-        ip = new EditText(this); ip.setSingleLine(true); ip.setHint("IP میزبان"); ip.setTextColor(Color.WHITE); ip.setHintTextColor(0xffcccccc); ip.setInputType( android.text.InputType.TYPE_CLASS_TEXT);
-        actions.addView(host); actions.addView(join); panel.addView(actions); panel.addView(ip);
+    @Override
+    public void onCreate(Bundle state) {
+        super.onCreate(state);
+        try {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_FULLSCREEN |
+                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY |
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE |
+                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION |
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+            );
+            buildScreen();
+        } catch (Throwable error) {
+            showFatalError(error);
+        }
+    }
+
+    private void buildScreen() {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setGravity(Gravity.CENTER);
+        root.setPadding(24, 32, 24, 32);
+        root.setBackgroundColor(Color.rgb(20, 32, 43));
+
+        TextView title = new TextView(this);
+        title.setText("ALLEYVERSE");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(30);
+        title.setGravity(Gravity.CENTER);
+        title.setTypeface(null, 1);
+        root.addView(title, new LinearLayout.LayoutParams(-1, -2));
+
+        TextView subtitle = new TextView(this);
+        subtitle.setText("نسخه آزمایشی اتصال محلی");
+        subtitle.setTextColor(Color.LTGRAY);
+        subtitle.setTextSize(16);
+        subtitle.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams subParams = new LinearLayout.LayoutParams(-1, -2);
+        subParams.topMargin = 12;
+        root.addView(subtitle, subParams);
+
+        status = new TextView(this);
+        status.setText("برای شروع، میزبان یا اتصال را انتخاب کن.");
+        status.setTextColor(Color.WHITE);
+        status.setTextSize(16);
+        status.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(-1, -2);
+        statusParams.topMargin = 28;
+        root.addView(status, statusParams);
+
+        Button host = new Button(this);
+        host.setText("میزبان شو");
+        LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(-1, -2);
+        buttonParams.topMargin = 20;
+        root.addView(host, buttonParams);
         host.setOnClickListener(v -> startHost());
+
+        ipInput = new EditText(this);
+        ipInput.setSingleLine(true);
+        ipInput.setHint("IP گوشی میزبان، مثلاً 192.168.1.5");
+        ipInput.setTextColor(Color.WHITE);
+        ipInput.setHintTextColor(Color.LTGRAY);
+        ipInput.setInputType( android.text.InputType.TYPE_CLASS_TEXT);
+        LinearLayout.LayoutParams ipParams = new LinearLayout.LayoutParams(-1, -2);
+        ipParams.topMargin = 14;
+        root.addView(ipInput, ipParams);
+
+        Button join = new Button(this);
+        join.setText("اتصال به میزبان");
+        root.addView(join, new LinearLayout.LayoutParams(-1, -2));
         join.setOnClickListener(v -> joinHost());
-        FrameLayout.LayoutParams pp = new FrameLayout.LayoutParams(520, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP|Gravity.CENTER_HORIZONTAL);
-        root.addView(panel,pp);
-        TextView controls = new TextView(this); controls.setText("◀     ▲     ▶     ▼                         لمس سمت راست برای چرخش"); controls.setTextColor(Color.WHITE); controls.setTextSize(18); controls.setGravity(Gravity.CENTER);
-        FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(-1,150,Gravity.BOTTOM);
-        root.addView(controls,cp);
-        controls.setOnTouchListener((v,e)->{ if(e.getAction()==MotionEvent.ACTION_DOWN || e.getAction()==MotionEvent.ACTION_MOVE){ float x=e.getX()/v.getWidth(); moveX=x<.25f?-1:x<.5f?0:x<.75f?1:0; moveY=x>=.25f&&x<.5f?1:x>=.75f?-1:0; } if(e.getAction()==MotionEvent.ACTION_UP){moveX=moveY=0;} return true;});
-        root.setOnTouchListener((v,e)->{ if(e.getX()>v.getWidth()*.55f && e.getAction()==MotionEvent.ACTION_MOVE){lookX+=e.getX()-e.getHistoricalX(0); lookY+=e.getY()-e.getHistoricalY(0);} return true;});
+
+        TextView note = new TextView(this);
+        note.setText("هر دو گوشی باید به یک Wi-Fi یا هات‌اسپات متصل باشند. پورت اتصال: 8888");
+        note.setTextColor(Color.LTGRAY);
+        note.setTextSize(13);
+        note.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams noteParams = new LinearLayout.LayoutParams(-1, -2);
+        noteParams.topMargin = 24;
+        root.addView(note, noteParams);
+
         setContentView(root);
     }
 
     private void startHost() {
-        status.setText("در حال راه‌اندازی میزبان روی پورت 8888…");
-        net.execute(()->{ try {
-            server=new ServerSocket(8888);
-            String local="IP گوشی را از تنظیمات Wi‑Fi ببینید";
-            runOnUiThread(()->status.setText("میزبان فعال است • پورت 8888\\n"+local+"\\nگوشی مهمان باید به همین Wi-Fi/هات‌اسپات وصل باشد."));
-            while(!isFinishing()){ Socket s=server.accept(); socket=s; runOnUiThread(()->status.setText("یک بازیکن متصل شد: "+s.getInetAddress().getHostAddress())); }
-        } catch(Exception ex){runOnUiThread(()->status.setText("خطای میزبان: "+ex.getMessage()));}});
+        status.setText("در حال فعال‌کردن میزبان...");
+        network.execute(() -> {
+            try {
+                server = new ServerSocket(8888);
+                runOnUiThread(() -> status.setText("میزبان فعال شد. گوشی دیگر را به همین شبکه وصل کن و IP این گوشی را وارد کن."));
+                while (!isFinishing()) {
+                    Socket incoming = server.accept();
+                    socket = incoming;
+                    String remote = incoming.getInetAddress().getHostAddress();
+                    runOnUiThread(() -> status.setText("یک گوشی متصل شد: " + remote));
+                }
+            } catch (Exception e) {
+                runOnUiThread(() -> status.setText("خطای میزبان: " + e.getMessage()));
+            }
+        });
     }
-    private void joinHost() {
-        String address=ip.getText().toString().trim();
-        status.setText("در حال اتصال…");
-        net.execute(()->{try{ Socket s=new Socket(); s.connect(new InetSocketAddress(address,8888),5000); socket=s; runOnUiThread(()->status.setText("به میزبان متصل شدی!")); }catch(Exception e){runOnUiThread(()->status.setText("اتصال ناموفق: "+e.getMessage()));}});
-    }
-    @Override protected void onDestroy(){super.onDestroy();try{if(socket!=null)socket.close();if(server!=null)server.close();}catch(Exception ignored){}net.shutdownNow();}
 
-    class GameView extends GLSurfaceView {
-        GameView(Activity a){super(a);setEGLContextClientVersion(2);setRenderer(new VoxelRenderer());setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);}
+    private void joinHost() {
+        String address = ipInput.getText().toString().trim();
+        if (address.isEmpty()) {
+            status.setText("اول IP گوشی میزبان را وارد کن.");
+            return;
+        }
+        status.setText("در حال اتصال...");
+        network.execute(() -> {
+            try {
+                Socket outgoing = new Socket();
+                outgoing.connect(new InetSocketAddress(address, 8888), 5000);
+                socket = outgoing;
+                runOnUiThread(() -> status.setText("اتصال محلی برقرار شد."));
+            } catch (Exception e) {
+                runOnUiThread(() -> status.setText("اتصال ناموفق: " + e.getMessage()));
+            }
+        });
+    }
+
+    private void showFatalError(Throwable error) {
+        TextView message = new TextView(this);
+        message.setTextColor(Color.WHITE);
+        message.setTextSize(16);
+        message.setPadding(24, 24, 24, 24);
+        message.setBackgroundColor(Color.rgb(80, 20, 20));
+        message.setText("خطای اجرای برنامه:\\n" + error.getClass().getSimpleName() + ": " + error.getMessage());
+        setContentView(message);
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        try { if (socket != null) socket.close(); } catch (Exception ignored) {}
+        try { if (server != null) server.close(); } catch (Exception ignored) {}
+        network.shutdownNow();
     }
 }
