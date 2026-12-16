@@ -20,7 +20,7 @@ public class VoxelRenderer implements GLSurfaceView.Renderer {
     private final float[] projection=new float[16], view=new float[16], vp=new float[16], model=new float[16], mvp=new float[16];
     private volatile float x=0, z=7, yaw=0;
     private final ConcurrentHashMap<String,float[]> remote=new ConcurrentHashMap<>();
-    private volatile int paintFlash=0;
+    private volatile int paintFlash=0;\n    private volatile float paintX, paintZ, paintYaw;
 
     @Override public void onSurfaceCreated(GL10 gl,EGLConfig config) {
         GLES20.glClearColor(0.52f,0.75f,0.91f,1f);
@@ -63,8 +63,8 @@ public class VoxelRenderer implements GLSurfaceView.Renderer {
         }
         if(paintFlash>0) {
             float[] t=identity();
-            Matrix.translateM(t,0,x+(float)Math.sin(yaw)*2f,1.5f,z-(float)Math.cos(yaw)*2f);
-            Matrix.scaleM(t,0,0.22f,0.22f,0.22f);
+            Matrix.translateM(t,0,paintX,1.45f,paintZ);
+            Matrix.scaleM(t,0,0.24f,0.24f,0.24f);
             draw(cubeBuffer(1f,0.25f,0.65f),36,t);
             paintFlash--;
         }
