@@ -279,7 +279,7 @@ public class MainActivity extends Activity {
     private void receiveLine(String line) {
         if(renderer==null) return;
         try {
-            String[] p=line.split("\\|",4);
+            String[] p=line.split("\\|",6);
             if(p[0].equals("P") && p.length>=5) renderer.setRemote(p[1],Float.parseFloat(p[2]),Float.parseFloat(p[3]),Float.parseFloat(p[4]));
             else if(p[0].equals("C") && p.length>=3) Toast.makeText(this,p[1]+": "+p[2],Toast.LENGTH_LONG).show();
             else if(p[0].equals("B") && p.length>=5) renderer.fireRemotePaint(Float.parseFloat(p[2]),Float.parseFloat(p[3]),Float.parseFloat(p[4]));
