@@ -20,7 +20,8 @@ public class VoxelRenderer implements GLSurfaceView.Renderer {
     private final float[] projection=new float[16], view=new float[16], vp=new float[16], model=new float[16], mvp=new float[16];
     private volatile float x=0, z=7, yaw=0;
     private final ConcurrentHashMap<String,float[]> remote=new ConcurrentHashMap<>();
-    private volatile int paintFlash=0;\n    private volatile float paintX, paintZ, paintYaw;
+    private volatile int paintFlash=0;
+    private volatile float paintX, paintZ;
 
     @Override public void onSurfaceCreated(GL10 gl,EGLConfig config) {
         GLES20.glClearColor(0.52f,0.75f,0.91f,1f);
@@ -138,8 +139,8 @@ public class VoxelRenderer implements GLSurfaceView.Renderer {
     }
     public float[] getPosition(){return new float[]{x,z};}
     public void setRemote(String id,float px,float pz,float angle){remote.put(id,new float[]{px,pz,angle});}
-    public void firePaint(){paintFlash=12;}
-    public void fireRemotePaint(){paintFlash=12;}
+    public void firePaint(){paintX=x+(float)Math.sin(yaw)*2f; paintZ=z-(float)Math.cos(yaw)*2f; paintFlash=24;}
+    public void fireRemotePaint(float px,float pz,float angle){paintX=px+(float)Math.sin(angle)*2f; paintZ=pz-(float)Math.cos(angle)*2f; paintFlash=24;}
 
     private static class Mesh {
         private final java.util.ArrayList<Float> data=new java.util.ArrayList<>();
