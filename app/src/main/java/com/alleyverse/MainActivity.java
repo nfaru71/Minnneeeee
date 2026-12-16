@@ -165,7 +165,7 @@ public class MainActivity extends Activity {
 
         Button paint = hudButton("🎨", Gravity.RIGHT | Gravity.BOTTOM, 18, 18, 76, 64);
         paint.setTextSize(24);
-        paint.setOnClickListener(v -> renderer.firePaint());
+        paint.setOnClickListener(v -> { renderer.firePaint(); float[] p=renderer.getPosition(); sendLine("B|"+playerId+"|"+p[0]+"|"+p[1]+"|"+yaw); });
         Button chat = hudButton("چت", Gravity.RIGHT | Gravity.BOTTOM, 105, 18, 76, 64);
         chat.setOnClickListener(v -> openChat());
         status = new TextView(this);
@@ -205,11 +205,29 @@ public class MainActivity extends Activity {
 
     private String clean(String s) { return s.replace("|"," ").replace("\n"," ").replace("\r"," "); }
 
+    private String getLocalIp() {
+        try {
+            java.util.Enumeration<java.net.NetworkInterface> interfaces = java.net.NetworkInterface.getNetworkInterfaces();
+            while (interfaces.hasMoreElements()) {
+                java.net.NetworkInterface ni = interfaces.nextElement();
+                if (!ni.isUp() || ni.isLoopback()) continue;
+                java.util.Enumeration<java.net.InetAddress> addresses = ni.getInetAddresses();
+                while (addresses.hasMoreElements()) {
+                    java.net.InetAddress address = addresses.nextElement();
+                    if (address instanceof java.net.Inet4Address && !address.isLoopbackAddress() && !address.isLinkLocalAddress()) {
+                        return address.getHostAddress();
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+        return "IP در دسترس نیست";
+    }
+
     private void startHost() {
         network.execute(() -> {
             try {
                 server = new ServerSocket(8888);
-                runOnUiThread(() -> { if(status!=null) status.setText("میزبان LAN فعال • پورت 8888"); });
+                runOnUiThread(() -> { if(status!=null) status.setText("میزبان LAN فعال • IP: "+getLocalIp()+" • پورت 8888"); });
                 while(!isFinishing()) {
                     Socket s=server.accept();
                     PrintWriter out=new PrintWriter(new OutputStreamWriter(s.getOutputStream(),"UTF-8"),true);
@@ -264,7 +282,7 @@ public class MainActivity extends Activity {
             String[] p=line.split("\\|",4);
             if(p[0].equals("P") && p.length>=5) renderer.setRemote(p[1],Float.parseFloat(p[2]),Float.parseFloat(p[3]),Float.parseFloat(p[4]));
             else if(p[0].equals("C") && p.length>=3) Toast.makeText(this,p[1]+": "+p[2],Toast.LENGTH_LONG).show();
-            else if(p[0].equals("B") && p.length>=4) renderer.fireRemotePaint();
+            else if(p[0].equals("B") && p.length>=5) renderer.fireRemotePaint(Float.parseFloat(p[2]),Float.parseFloat(p[3]),Float.parseFloat(p[4]));
         } catch(Exception ignored) {}
     }
 
