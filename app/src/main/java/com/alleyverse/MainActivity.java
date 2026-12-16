@@ -3,6 +3,7 @@ package com.alleyverse;
 import android.app.Activity;
 import android.os.Bundle;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -276,12 +277,31 @@ public class MainActivity extends Activity {
         } catch(Exception ignored) {}
     }
 
+    private void showChatBubble(String sender, String message) {
+        if (root == null) return;
+        TextView bubble = new TextView(this);
+        bubble.setText(sender + "  •  " + message);
+        bubble.setTextColor(Color.WHITE);
+        bubble.setTextSize(15);
+        bubble.setPadding(22, 14, 22, 14);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xdd182635);
+        bg.setCornerRadius(28f);
+        bg.setStroke(2, 0xff70c8d8);
+        bubble.setBackground(bg);
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        params.topMargin = 54;
+        root.addView(bubble, params);
+        bubble.bringToFront();
+        root.postDelayed(() -> { if (root != null) root.removeView(bubble); }, 4000);
+    }
+
     private void receiveLine(String line) {
         if(renderer==null) return;
         try {
             String[] p=line.split("\\|",6);
             if(p[0].equals("P") && p.length>=5) renderer.setRemote(p[1],Float.parseFloat(p[2]),Float.parseFloat(p[3]),Float.parseFloat(p[4]));
-            else if(p[0].equals("C") && p.length>=3) Toast.makeText(this,p[1]+": "+p[2],Toast.LENGTH_LONG).show();
+            else if(p[0].equals("C") && p.length>=3) showChatBubble(p[1],p[2]);
             else if(p[0].equals("B") && p.length>=5) renderer.fireRemotePaint(Float.parseFloat(p[2]),Float.parseFloat(p[3]),Float.parseFloat(p[4]));
         } catch(Exception ignored) {}
     }
