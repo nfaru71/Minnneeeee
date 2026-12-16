@@ -4,158 +4,291 @@ import android.app.Activity;
 import android.os.Bundle;
 import android.graphics.Color;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.*;
+import android.opengl.GLSurfaceView;
 import java.net.*;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.io.*;
+import java.util.UUID;
+import java.util.concurrent.*;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 public class MainActivity extends Activity {
-    private ExecutorService network = Executors.newCachedThreadPool();
+    private final String playerId = UUID.randomUUID().toString().substring(0, 6);
+    private final ExecutorService network = Executors.newCachedThreadPool();
+    private final CopyOnWriteArrayList<PrintWriter> peers = new CopyOnWriteArrayList<>();
     private ServerSocket server;
     private Socket socket;
-    private TextView status;
+    private BufferedWriter writer;
+    private VoxelRenderer renderer;
+    private TextView status, chatLog;
     private EditText ipInput;
+    private FrameLayout root;
+    private float joyX, joyY, lastLookX, lastLookY;
+    private boolean looking;
+    private long lastSend;
+    private float yaw;
+    private final HandlerTick tick = new HandlerTick();
 
-    @Override
-    public void onCreate(Bundle state) {
+    @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        try {
-            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-            getWindow().getDecorView().setSystemUiVisibility(
-                View.SYSTEM_UI_FLAG_FULLSCREEN |
-                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
-                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY |
-                View.SYSTEM_UI_FLAG_LAYOUT_STABLE |
-                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION |
-                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-            );
-            buildScreen();
-        } catch (Throwable error) {
-            showFatalError(error);
-        }
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        getWindow().getDecorView().setSystemUiVisibility(5894 | 1024 | 512);
+        showMenu();
     }
 
-    private void buildScreen() {
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setGravity(Gravity.CENTER);
-        root.setPadding(24, 32, 24, 32);
-        root.setBackgroundColor(Color.rgb(20, 32, 43));
-
+    private void showMenu() {
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setGravity(Gravity.CENTER);
+        page.setPadding(28, 24, 28, 24);
+        page.setBackgroundColor(Color.rgb(18, 29, 39));
         TextView title = new TextView(this);
         title.setText("ALLEYVERSE");
         title.setTextColor(Color.WHITE);
-        title.setTextSize(30);
+        title.setTextSize(34);
         title.setGravity(Gravity.CENTER);
         title.setTypeface(null, 1);
-        root.addView(title, new LinearLayout.LayoutParams(-1, -2));
-
-        TextView subtitle = new TextView(this);
-        subtitle.setText("نسخه آزمایشی اتصال محلی");
-        subtitle.setTextColor(Color.LTGRAY);
-        subtitle.setTextSize(16);
-        subtitle.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams subParams = new LinearLayout.LayoutParams(-1, -2);
-        subParams.topMargin = 12;
-        root.addView(subtitle, subParams);
-
+        page.addView(title);
+        TextView sub = new TextView(this);
+        sub.setText("دنیای مکعبی • گشت‌وگذار اول‌شخص • بازی محلی");
+        sub.setTextColor(0xffcbd5df);
+        sub.setGravity(Gravity.CENTER);
+        sub.setTextSize(15);
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2);
+        sp.topMargin = 10;
+        page.addView(sub, sp);
         status = new TextView(this);
-        status.setText("برای شروع، میزبان یا اتصال را انتخاب کن.");
+        status.setText("برای بازی تک‌نفره، ورود به دنیا را بزن.");
         status.setTextColor(Color.WHITE);
-        status.setTextSize(16);
         status.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(-1, -2);
-        statusParams.topMargin = 28;
-        root.addView(status, statusParams);
-
+        LinearLayout.LayoutParams st = new LinearLayout.LayoutParams(-1, -2);
+        st.topMargin = 24;
+        page.addView(status, st);
+        Button solo = new Button(this);
+        solo.setText("ورود به دنیا");
+        page.addView(solo, spaced());
+        solo.setOnClickListener(v -> startGame());
         Button host = new Button(this);
-        host.setText("میزبان شو");
-        LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(-1, -2);
-        buttonParams.topMargin = 20;
-        root.addView(host, buttonParams);
-        host.setOnClickListener(v -> startHost());
-
+        host.setText("ساخت بازی محلی (میزبان)");
+        page.addView(host, spaced());
+        host.setOnClickListener(v -> { startHost(); startGame(); });
         ipInput = new EditText(this);
         ipInput.setSingleLine(true);
-        ipInput.setHint("IP گوشی میزبان، مثلاً 192.168.1.5");
+        ipInput.setHint("IP گوشی میزبان");
         ipInput.setTextColor(Color.WHITE);
-        ipInput.setHintTextColor(Color.LTGRAY);
+        ipInput.setHintTextColor(0xffaaaaaa);
         ipInput.setInputType( android.text.InputType.TYPE_CLASS_TEXT);
-        LinearLayout.LayoutParams ipParams = new LinearLayout.LayoutParams(-1, -2);
-        ipParams.topMargin = 14;
-        root.addView(ipInput, ipParams);
-
+        page.addView(ipInput, spaced());
         Button join = new Button(this);
-        join.setText("اتصال به میزبان");
-        root.addView(join, new LinearLayout.LayoutParams(-1, -2));
-        join.setOnClickListener(v -> joinHost());
-
+        join.setText("پیوستن به بازی محلی");
+        page.addView(join);
+        join.setOnClickListener(v -> {
+            String address = ipInput.getText().toString().trim();
+            if (address.isEmpty()) { status.setText("IP میزبان را وارد کن."); return; }
+            connect(address);
+            startGame();
+        });
         TextView note = new TextView(this);
-        note.setText("هر دو گوشی باید به یک Wi-Fi یا هات‌اسپات متصل باشند. پورت اتصال: 8888");
-        note.setTextColor(Color.LTGRAY);
-        note.setTextSize(13);
+        note.setText("برای چندنفره، هر دو گوشی روی یک Wi-Fi یا هات‌اسپات باشند. پورت 8888");
+        note.setTextColor(0xffaebdca);
         note.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams noteParams = new LinearLayout.LayoutParams(-1, -2);
-        noteParams.topMargin = 24;
-        root.addView(note, noteParams);
-
-        setContentView(root);
+        LinearLayout.LayoutParams np = spaced();
+        page.addView(note, np);
+        setContentView(page);
     }
 
+    private LinearLayout.LayoutParams spaced() {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+        p.topMargin = 12;
+        return p;
+    }
+
+    private void startGame() {
+        root = new FrameLayout(this);
+        renderer = new VoxelRenderer();
+        GLSurfaceView gl = new GLSurfaceView(this);
+        gl.setEGLContextClientVersion(2);
+        gl.setRenderer(renderer);
+        gl.setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);
+        root.addView(gl);
+        TextView cross = new TextView(this);
+        cross.setText("+");
+        cross.setTextColor(Color.WHITE);
+        cross.setTextSize(30);
+        cross.setGravity(Gravity.CENTER);
+        FrameLayout.LayoutParams crossP = new FrameLayout.LayoutParams(60, 60, Gravity.CENTER);
+        root.addView(cross, crossP);
+
+        LinearLayout left = new LinearLayout(this);
+        left.setOrientation(LinearLayout.VERTICAL);
+        left.setGravity(Gravity.CENTER);
+        left.setBackgroundColor(0x55334455);
+        TextView pad = new TextView(this);
+        pad.setText("◀     ▲\n\n▼     ▶");
+        pad.setTextColor(Color.WHITE);
+        pad.setTextSize(24);
+        pad.setGravity(Gravity.CENTER);
+        left.addView(pad, new LinearLayout.LayoutParams(170, 140));
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(190, 160, Gravity.BOTTOM | Gravity.LEFT);
+        lp.setMargins(18, 0, 0, 18);
+        root.addView(left, lp);
+        pad.setOnTouchListener((v,e) -> {
+            float x=(e.getX()/v.getWidth()-.5f)*2f;
+            float y=(e.getY()/v.getHeight()-.5f)*2f;
+            if(e.getAction()==MotionEvent.ACTION_UP || e.getAction()==MotionEvent.ACTION_CANCEL) { joyX=joyY=0; }
+            else { joyX=Math.max(-1,Math.min(1,x)); joyY=Math.max(-1,Math.min(1,y)); }
+            return true;
+        });
+
+        View look = new View(this);
+        FrameLayout.LayoutParams lookP = new FrameLayout.LayoutParams(-1, -1);
+        look.setOnTouchListener((v,e) -> {
+            if(e.getX() < v.getWidth()*.42f) return false;
+            if(e.getAction()==MotionEvent.ACTION_DOWN) { looking=true; lastLookX=e.getX(); lastLookY=e.getY(); return true; }
+            if(e.getAction()==MotionEvent.ACTION_MOVE && looking) {
+                float dx=e.getX()-lastLookX;
+                float dy=e.getY()-lastLookY;
+                lastLookX=e.getX(); lastLookY=e.getY();
+                yaw += dx*.006f;
+                renderer.setYaw(yaw);
+                return true;
+            }
+            if(e.getAction()==MotionEvent.ACTION_UP || e.getAction()==MotionEvent.ACTION_CANCEL) { looking=false; return true; }
+            return looking;
+        });
+        root.addView(look, lookP);
+        // Keep the movement pad above the look surface.
+        root.removeView(left); root.addView(left, lp);
+
+        Button paint = hudButton("🎨", Gravity.RIGHT | Gravity.BOTTOM, 18, 18, 76, 64);
+        paint.setTextSize(24);
+        paint.setOnClickListener(v -> renderer.firePaint());
+        Button chat = hudButton("چت", Gravity.RIGHT | Gravity.BOTTOM, 105, 18, 76, 64);
+        chat.setOnClickListener(v -> openChat());
+        status = new TextView(this);
+        status.setText("ALLEYVERSE  •  تک‌نفره");
+        status.setTextColor(Color.WHITE);
+        status.setTextSize(13);
+        status.setPadding(12, 8, 12, 8);
+        status.setBackgroundColor(0x77000000);
+        FrameLayout.LayoutParams statusP = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.LEFT);
+        root.addView(status, statusP);
+        setContentView(root);
+        tick.start();
+    }
+
+    private Button hudButton(String label, int gravity, int right, int bottom, int w, int h) {
+        Button b = new Button(this);
+        b.setText(label);
+        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(w,h,gravity);
+        p.setMargins(0,0,right,bottom);
+        root.addView(b,p);
+        return b;
+    }
+
+    private void openChat() {
+        EditText input = new EditText(this);
+        input.setHint("پیامت را بنویس...");
+        new android.app.AlertDialog.Builder(this)
+            .setTitle("چت AlleyVerse")
+            .setView(input)
+            .setNegativeButton("بستن", null)
+            .setPositiveButton("ارسال", (d,w) -> {
+                String message=input.getText().toString().trim();
+                if(!message.isEmpty()) sendLine("C|" + playerId + "|" + clean(message));
+                Toast.makeText(this, "پیام ارسال شد", Toast.LENGTH_SHORT).show();
+            }).show();
+    }
+
+    private String clean(String s) { return s.replace("|"," ").replace("\n"," ").replace("\r"," "); }
+
     private void startHost() {
-        status.setText("در حال فعال‌کردن میزبان...");
         network.execute(() -> {
             try {
                 server = new ServerSocket(8888);
-                runOnUiThread(() -> status.setText("میزبان فعال شد. گوشی دیگر را به همین شبکه وصل کن و IP این گوشی را وارد کن."));
-                while (!isFinishing()) {
-                    Socket incoming = server.accept();
-                    socket = incoming;
-                    String remote = incoming.getInetAddress().getHostAddress();
-                    runOnUiThread(() -> status.setText("یک گوشی متصل شد: " + remote));
+                runOnUiThread(() -> { if(status!=null) status.setText("میزبان LAN فعال • پورت 8888"); });
+                while(!isFinishing()) {
+                    Socket s=server.accept();
+                    PrintWriter out=new PrintWriter(new OutputStreamWriter(s.getOutputStream(),"UTF-8"),true);
+                    peers.add(out);
+                    network.execute(() -> readSocket(s, null));
                 }
-            } catch (Exception e) {
-                runOnUiThread(() -> status.setText("خطای میزبان: " + e.getMessage()));
+            } catch(Exception e) {
+                runOnUiThread(() -> { if(status!=null) status.setText("خطای میزبان: "+e.getMessage()); });
             }
         });
     }
 
-    private void joinHost() {
-        String address = ipInput.getText().toString().trim();
-        if (address.isEmpty()) {
-            status.setText("اول IP گوشی میزبان را وارد کن.");
-            return;
-        }
-        status.setText("در حال اتصال...");
+    private void connect(String address) {
         network.execute(() -> {
             try {
-                Socket outgoing = new Socket();
-                outgoing.connect(new InetSocketAddress(address, 8888), 5000);
-                socket = outgoing;
-                runOnUiThread(() -> status.setText("اتصال محلی برقرار شد."));
-            } catch (Exception e) {
-                runOnUiThread(() -> status.setText("اتصال ناموفق: " + e.getMessage()));
+                Socket s=new Socket();
+                s.connect(new InetSocketAddress(address,8888),6000);
+                socket=s;
+                writer=new BufferedWriter(new OutputStreamWriter(s.getOutputStream(),"UTF-8"));
+                readSocket(s, writer);
+            } catch(Exception e) {
+                runOnUiThread(() -> Toast.makeText(this,"اتصال ناموفق: "+e.getMessage(),Toast.LENGTH_LONG).show());
             }
         });
     }
 
-    private void showFatalError(Throwable error) {
-        TextView message = new TextView(this);
-        message.setTextColor(Color.WHITE);
-        message.setTextSize(16);
-        message.setPadding(24, 24, 24, 24);
-        message.setBackgroundColor(Color.rgb(80, 20, 20));
-        message.setText("خطای اجرای برنامه:\\n" + error.getClass().getSimpleName() + ": " + error.getMessage());
-        setContentView(message);
+    private void readSocket(Socket s, BufferedWriter unused) {
+        try {
+            BufferedReader in=new BufferedReader(new InputStreamReader(s.getInputStream(),"UTF-8"));
+            String line;
+            while((line=in.readLine())!=null) {
+                String msg=line;
+                runOnUiThread(() -> receiveLine(msg));
+                if(unused==null) {
+                    for(PrintWriter p:peers) if(p!=null) p.println(msg);
+                }
+            }
+        } catch(Exception ignored) {}
+        finally { try{s.close();}catch(Exception ignored){} }
     }
 
-    @Override
-    protected void onDestroy() {
-        super.onDestroy();
-        try { if (socket != null) socket.close(); } catch (Exception ignored) {}
-        try { if (server != null) server.close(); } catch (Exception ignored) {}
+    private synchronized void sendLine(String line) {
+        try {
+            if(writer!=null) { writer.write(line); writer.newLine(); writer.flush(); }
+            else for(PrintWriter p:peers) p.println(line);
+        } catch(Exception ignored) {}
+    }
+
+    private void receiveLine(String line) {
+        if(renderer==null) return;
+        try {
+            String[] p=line.split("\\|",4);
+            if(p[0].equals("P") && p.length>=5) renderer.setRemote(p[1],Float.parseFloat(p[2]),Float.parseFloat(p[3]),Float.parseFloat(p[4]));
+            else if(p[0].equals("C") && p.length>=3) Toast.makeText(this,p[1]+": "+p[2],Toast.LENGTH_LONG).show();
+            else if(p[0].equals("B") && p.length>=4) renderer.fireRemotePaint();
+        } catch(Exception ignored) {}
+    }
+
+    private class HandlerTick implements Runnable {
+        private boolean running;
+        void start(){ running=true; root.post(this); }
+        public void run(){
+            if(!running || renderer==null) return;
+            renderer.move(joyX,joyY);
+            long now=System.currentTimeMillis();
+            if(now-lastSend>100){
+                float[] pos=renderer.getPosition();
+                sendLine("P|"+playerId+"|"+pos[0]+"|"+pos[1]+"|"+yaw);
+                lastSend=now;
+            }
+            root.postDelayed(this,33);
+        }
+        void stop(){running=false;}
+    }
+
+    @Override protected void onDestroy() {
+        tick.stop();
+        try { if(socket!=null) socket.close(); if(server!=null) server.close(); } catch(Exception ignored) {}
         network.shutdownNow();
+        super.onDestroy();
     }
 }
