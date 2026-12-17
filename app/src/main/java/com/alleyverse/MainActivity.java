@@ -241,6 +241,9 @@ public class MainActivity extends Activity {
         Button save = hudButton("ذخیره", Gravity.RIGHT | Gravity.BOTTOM, 498, 18, 68, 64);
         save.setTextSize(13);
         save.setOnClickListener(v -> { saveWorld(); Toast.makeText(this,"محله ذخیره شد",Toast.LENGTH_SHORT).show(); });
+        Button jump = hudButton("پرش", Gravity.RIGHT | Gravity.BOTTOM, 644, 18, 68, 64);
+        jump.setTextSize(13);
+        jump.setOnClickListener(v -> renderer.jump());
         Button material = hudButton("جنس", Gravity.RIGHT | Gravity.BOTTOM, 571, 18, 68, 64);
         material.setTextSize(13);
         material.setOnClickListener(v -> Toast.makeText(this,"جنس بلوک: "+renderer.cycleMaterial(),Toast.LENGTH_SHORT).show());
