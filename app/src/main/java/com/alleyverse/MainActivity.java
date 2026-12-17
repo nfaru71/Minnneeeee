@@ -3,6 +3,10 @@ package com.alleyverse;
 import android.app.Activity;
 import android.os.Bundle;
 import android.graphics.Color;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.content.Intent;
+import android.net.Uri;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -29,6 +33,7 @@ public class MainActivity extends Activity {
     private FrameLayout root;
     private float joyX, joyY, lastLookX, lastLookY;
     private boolean looking;
+    private static final int PICK_PHOTO=4102;
     private long lastSend;
     private float yaw;
     private final HandlerTick tick = new HandlerTick();
@@ -38,6 +43,39 @@ public class MainActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         getWindow().getDecorView().setSystemUiVisibility(5894 | 1024 | 512);
         showMenu();
+    }
+
+    private void choosePhoto() {
+        Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("image/*");
+        startActivityForResult(intent,PICK_PHOTO);
+    }
+
+    @Override protected void onActivityResult(int requestCode,int resultCode,Intent data) {
+        super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode!=PICK_PHOTO || resultCode!=RESULT_OK || data==null || data.getData()==null)return;
+        Uri uri=data.getData();
+        try {
+            getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } catch(Exception ignored) {}
+        network.execute(() -> {
+            try {
+                BitmapFactory.Options bounds=new BitmapFactory.Options(); bounds.inJustDecodeBounds=true;
+                try(InputStream in=getContentResolver().openInputStream(uri)){BitmapFactory.decodeStream(in,null,bounds);}
+                int sample=1; while(bounds.outWidth/sample>1024 || bounds.outHeight/sample>1024) sample*=2;
+                BitmapFactory.Options opts=new BitmapFactory.Options(); opts.inSampleSize=sample;
+                Bitmap bitmap;
+                try(InputStream in=getContentResolver().openInputStream(uri)){bitmap=BitmapFactory.decodeStream(in,null,opts);}
+                if(bitmap==null)throw new IOException("تصویر قابل خواندن نیست");
+                runOnUiThread(() -> {
+                    if(renderer!=null){renderer.setPhotoBitmap(bitmap);Toast.makeText(this,"عکس روی دیوار محله قرار گرفت",Toast.LENGTH_LONG).show();}
+                    else bitmap.recycle();
+                });
+            } catch(Exception e) {
+                runOnUiThread(() -> Toast.makeText(this,"خطا در خواندن عکس: "+e.getMessage(),Toast.LENGTH_LONG).show());
+            }
+        });
     }
 
     private void showMenu() {
@@ -177,10 +215,28 @@ public class MainActivity extends Activity {
         });
         Button place = hudButton("+", Gravity.RIGHT | Gravity.BOTTOM, 279, 18, 64, 64);
         place.setTextSize(25);
-        place.setOnClickListener(v -> { if(renderer.isBuildMode()) renderer.placeBlock(); else Toast.makeText(this,"اول حالت ساخت را فعال کن",Toast.LENGTH_SHORT).show(); });
+        place.setOnClickListener(v -> {
+            if(renderer.isBuildMode()) {
+                float[] b=renderer.placeBlock();
+                sendLine("A|"+playerId+"|"+b[0]+"|"+b[1]+"|"+b[2]+"|"+b[3]+"|"+b[4]+"|"+b[5]);
+                saveWorld();
+            } else Toast.makeText(this,"اول حالت ساخت را فعال کن",Toast.LENGTH_SHORT).show();
+        });
         Button remove = hudButton("−", Gravity.RIGHT | Gravity.BOTTOM, 352, 18, 64, 64);
         remove.setTextSize(25);
-        remove.setOnClickListener(v -> { if(renderer.isBuildMode()) renderer.removeBlock(); });
+        remove.setOnClickListener(v -> {
+            if(renderer.isBuildMode()) {
+                float[] b=renderer.removeBlock();
+                if(b!=null) sendLine("R|"+playerId+"|"+b[0]+"|"+b[2]);
+                saveWorld();
+            }
+        });
+        Button photo = hudButton("عکس", Gravity.RIGHT | Gravity.BOTTOM, 425, 18, 68, 64);
+        photo.setTextSize(13);
+        photo.setOnClickListener(v -> choosePhoto());
+        Button save = hudButton("ذخیره", Gravity.RIGHT | Gravity.BOTTOM, 498, 18, 68, 64);
+        save.setTextSize(13);
+        save.setOnClickListener(v -> { saveWorld(); Toast.makeText(this,"محله ذخیره شد",Toast.LENGTH_SHORT).show(); });
         status = new TextView(this);
         status.setText("ALLEYVERSE  •  تک‌نفره");
         status.setTextColor(Color.WHITE);
@@ -190,7 +246,13 @@ public class MainActivity extends Activity {
         FrameLayout.LayoutParams statusP = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.LEFT);
         root.addView(status, statusP);
         setContentView(root);
+        String saved=getSharedPreferences("alleyverse_world",MODE_PRIVATE).getString("blocks","");
+        renderer.loadBlocks(saved);
         tick.start();
+    }
+
+    private void saveWorld() {
+        if(renderer!=null) getSharedPreferences("alleyverse_world",MODE_PRIVATE).edit().putString("blocks",renderer.saveBlocks()).apply();
     }
 
     private Button hudButton(String label, int gravity, int right, int bottom, int w, int h) {
@@ -315,6 +377,14 @@ public class MainActivity extends Activity {
             if(p[0].equals("P") && p.length>=5) renderer.setRemote(p[1],Float.parseFloat(p[2]),Float.parseFloat(p[3]),Float.parseFloat(p[4]));
             else if(p[0].equals("C") && p.length>=3) showChatBubble(p[1],p[2]);
             else if(p[0].equals("B") && p.length>=5) renderer.fireRemotePaint(Float.parseFloat(p[2]),Float.parseFloat(p[3]),Float.parseFloat(p[4]));
+            else if(p[0].equals("A") && p.length>=8 && !p[1].equals(playerId)) {
+                renderer.addRemoteBlock(new float[]{Float.parseFloat(p[2]),Float.parseFloat(p[3]),Float.parseFloat(p[4]),Float.parseFloat(p[5]),Float.parseFloat(p[6]),Float.parseFloat(p[7])});
+                saveWorld();
+            }
+            else if(p[0].equals("R") && p.length>=4 && !p[1].equals(playerId)) {
+                renderer.removeRemoteBlock(Float.parseFloat(p[2]),Float.parseFloat(p[3]));
+                saveWorld();
+            }
         } catch(Exception ignored) {}
     }
 
