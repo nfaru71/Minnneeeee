@@ -312,12 +312,25 @@ public class MainActivity extends Activity {
                     Socket s=server.accept();
                     PrintWriter out=new PrintWriter(new OutputStreamWriter(s.getOutputStream(),"UTF-8"),true);
                     peers.add(out);
-                    network.execute(() -> readSocket(s, null));
+                    sendWorldSnapshot(out);
+                    network.execute(() -> readSocket(s, out));
                 }
             } catch(Exception e) {
                 runOnUiThread(() -> { if(status!=null) status.setText("خطای میزبان: "+e.getMessage()); });
             }
         });
+    }
+
+    private void sendWorldSnapshot(PrintWriter out) {
+        VoxelRenderer current=renderer;
+        if(current==null || out==null)return;
+        float[] pos=current.getPosition();
+        out.println("P|HOST|"+pos[0]+"|"+pos[1]+"|"+yaw);
+        String saved=current.saveBlocks();
+        if(!saved.isEmpty()) for(String row:saved.split(";")) {
+            String[] v=row.split(",");
+            if(v.length==6) out.println("A|HOST|"+String.join("|",v));
+        }
     }
 
     private void connect(String address) {
@@ -327,6 +340,7 @@ public class MainActivity extends Activity {
                 s.connect(new InetSocketAddress(address,8888),6000);
                 socket=s;
                 writer=new BufferedWriter(new OutputStreamWriter(s.getOutputStream(),"UTF-8"));
+                runOnUiThread(() -> { if(status!=null) status.setText("متصل به میزبان: "+address); });
                 readSocket(s, writer);
             } catch(Exception e) {
                 runOnUiThread(() -> Toast.makeText(this,"اتصال ناموفق: "+e.getMessage(),Toast.LENGTH_LONG).show());
@@ -334,19 +348,22 @@ public class MainActivity extends Activity {
         });
     }
 
-    private void readSocket(Socket s, BufferedWriter unused) {
+    private void readSocket(Socket s, PrintWriter hostPeer) {
         try {
             BufferedReader in=new BufferedReader(new InputStreamReader(s.getInputStream(),"UTF-8"));
             String line;
             while((line=in.readLine())!=null) {
                 String msg=line;
                 runOnUiThread(() -> receiveLine(msg));
-                if(unused==null) {
-                    for(PrintWriter p:peers) if(p!=null) p.println(msg);
+                if(hostPeer!=null) {
+                    for(PrintWriter p:peers) if(p!=null && p!=hostPeer) p.println(msg);
                 }
             }
         } catch(Exception ignored) {}
-        finally { try{s.close();}catch(Exception ignored){} }
+        finally {
+            if(hostPeer!=null) peers.remove(hostPeer);
+            try{s.close();}catch(Exception ignored){}
+        }
     }
 
     private synchronized void sendLine(String line) {
@@ -379,9 +396,9 @@ public class MainActivity extends Activity {
         if(renderer==null) return;
         try {
             String[] p=line.split("\\|",6);
-            if(p[0].equals("P") && p.length>=5) renderer.setRemote(p[1],Float.parseFloat(p[2]),Float.parseFloat(p[3]),Float.parseFloat(p[4]));
-            else if(p[0].equals("C") && p.length>=3) showChatBubble(p[1],p[2]);
-            else if(p[0].equals("B") && p.length>=5) renderer.fireRemotePaint(Float.parseFloat(p[2]),Float.parseFloat(p[3]),Float.parseFloat(p[4]));
+            if(p[0].equals("P") && p.length>=5 && !p[1].equals(playerId)) renderer.setRemote(p[1],Float.parseFloat(p[2]),Float.parseFloat(p[3]),Float.parseFloat(p[4]));
+            else if(p[0].equals("C") && p.length>=3 && !p[1].equals(playerId)) showChatBubble(p[1],p[2]);
+            else if(p[0].equals("B") && p.length>=5 && !p[1].equals(playerId)) renderer.fireRemotePaint(Float.parseFloat(p[2]),Float.parseFloat(p[3]),Float.parseFloat(p[4]));
             else if(p[0].equals("A") && p.length>=8 && !p[1].equals(playerId)) {
                 renderer.addRemoteBlock(new float[]{Float.parseFloat(p[2]),Float.parseFloat(p[3]),Float.parseFloat(p[4]),Float.parseFloat(p[5]),Float.parseFloat(p[6]),Float.parseFloat(p[7])});
                 saveWorld();
