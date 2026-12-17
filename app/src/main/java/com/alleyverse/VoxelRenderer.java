@@ -29,7 +29,7 @@ public class VoxelRenderer implements GLSurfaceView.Renderer {
     private FloatBuffer worldBuffer;
     private int worldCount;
     private final float[] projection=new float[16], view=new float[16], vp=new float[16], model=new float[16], mvp=new float[16];
-    private volatile float x=0, z=7, yaw=0;
+    private volatile float x=0, z=7, yaw=0, pitch=0;
     private final ConcurrentHashMap<String,float[]> remote=new ConcurrentHashMap<>();
     private volatile int paintFlash=0;
     private volatile float paintX, paintZ;
@@ -89,8 +89,10 @@ public class VoxelRenderer implements GLSurfaceView.Renderer {
             GLUtils.texImage2D(GLES20.GL_TEXTURE_2D,0,photo,0);
             photo.recycle();
         }
-        float dx=(float)Math.sin(yaw), dz=-(float)Math.cos(yaw);
-        Matrix.setLookAtM(view,0,x,1.62f,z,x+dx,1.55f,z+dz,0,1,0);
+        float dx=(float)(Math.sin(yaw)*Math.cos(pitch));
+        float dz=(float)(-Math.cos(yaw)*Math.cos(pitch));
+        float dy=(float)Math.sin(pitch);
+        Matrix.setLookAtM(view,0,x,1.62f,z,x+dx,1.62f+dy,z+dz,0,1,0);
         Matrix.multiplyMM(vp,0,projection,0,view,0);
         draw(worldBuffer,worldCount,identity());
         if(photoTexture!=-1) drawPhoto();
@@ -206,6 +208,7 @@ public class VoxelRenderer implements GLSurfaceView.Renderer {
     }
 
     public void setYaw(float value){yaw=value;}
+    public void addPitch(float delta){pitch=Math.max(-0.75f,Math.min(0.75f,pitch+delta));}
     public synchronized void move(float side,float forward) {
         float speed=0.105f;
         float fx=(float)Math.sin(yaw), fz=-(float)Math.cos(yaw);
@@ -249,8 +252,13 @@ public class VoxelRenderer implements GLSurfaceView.Renderer {
         return null;
     }
     public void addRemoteBlock(float[] block){ if(block!=null && block.length>=6) placedBlocks.add(block.clone()); }
-    public void removeRemoteBlock(float bx,float bz){
-        for(float[] b:placedBlocks) if(Math.abs(b[0]-bx)<0.1f && Math.abs(b[2]-bz)<0.1f){placedBlocks.remove(b);break;}
+    public void removeRemoteBlock(float bx,float by,float bz){
+        for(float[] b:placedBlocks) {
+            if(Math.abs(b[0]-bx)<0.1f && Math.abs(b[2]-bz)<0.1f &&
+               (Float.isNaN(by) || Math.abs(b[1]-by)<0.1f)) {
+                placedBlocks.remove(b); break;
+            }
+        }
     }
     public String saveBlocks(){
         StringBuilder out=new StringBuilder();
