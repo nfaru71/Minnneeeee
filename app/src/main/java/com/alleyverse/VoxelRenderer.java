@@ -22,6 +22,9 @@ public class VoxelRenderer implements GLSurfaceView.Renderer {
     private final ConcurrentHashMap<String,float[]> remote=new ConcurrentHashMap<>();
     private volatile int paintFlash=0;
     private volatile float paintX, paintZ;
+    private final java.util.List<float[]> projectiles = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private final java.util.List<float[]> placedBlocks = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private volatile boolean buildMode = false;
 
     @Override public void onSurfaceCreated(GL10 gl,EGLConfig config) {
         GLES20.glClearColor(0.52f,0.75f,0.91f,1f);
@@ -61,6 +64,17 @@ public class VoxelRenderer implements GLSurfaceView.Renderer {
             Matrix.rotateM(transform,0,p[2],0,1,0);
             Matrix.scaleM(transform,0,0.55f,1.3f,0.55f);
             draw(cubeBuffer(0.15f,0.65f,0.95f),36,transform);
+        }
+        for (float[] shot : projectiles) {
+            float[] t=identity(); Matrix.translateM(t,0,shot[0],shot[1],shot[2]);
+            Matrix.scaleM(t,0,0.13f,0.13f,0.13f);
+            draw(cubeBuffer(1f,0.12f,0.42f),36,t);
+            shot[0]+=shot[3]; shot[1]+=shot[4]; shot[2]+=shot[5]; shot[6]--;
+        }
+        projectiles.removeIf(p -> p[6] <= 0 || Math.abs(p[0]-x)>30 || Math.abs(p[2]-z)>30);
+        for (float[] block : placedBlocks) {
+            float[] t=identity(); Matrix.translateM(t,0,block[0],block[1],block[2]);
+            draw(cubeBuffer(block[3],block[4],block[5]),36,t);
         }
         if(paintFlash>0) {
             float[] t=identity();
@@ -139,7 +153,25 @@ public class VoxelRenderer implements GLSurfaceView.Renderer {
     }
     public float[] getPosition(){return new float[]{x,z};}
     public void setRemote(String id,float px,float pz,float angle){remote.put(id,new float[]{px,pz,angle});}
-    public void firePaint(){paintX=x+(float)Math.sin(yaw)*2f; paintZ=z-(float)Math.cos(yaw)*2f; paintFlash=24;}
+    public void firePaint(){
+        float dx=(float)Math.sin(yaw), dz=-(float)Math.cos(yaw);
+        projectiles.add(new float[]{x,1.55f,z,dx*0.32f,0.015f,dz*0.32f,90});
+        paintX=x+dx*2f; paintZ=z+dz*2f; paintFlash=8;
+    }
+    public void setBuildMode(boolean enabled){buildMode=enabled;}
+    public boolean isBuildMode(){return buildMode;}
+    public void placeBlock(){
+        float bx=(float)Math.round(x+Math.sin(yaw)*2.5f);
+        float bz=(float)Math.round(z-Math.cos(yaw)*2.5f);
+        placedBlocks.add(new float[]{bx,0.5f,bz,0.72f,0.48f,0.30f});
+    }
+    public void removeBlock(){
+        if(placedBlocks.isEmpty()) return;
+        float tx=x+(float)Math.sin(yaw)*2.5f, tz=z-(float)Math.cos(yaw)*2.5f;
+        float[] nearest=null; double best=Double.MAX_VALUE;
+        for(float[] b:placedBlocks){double d=Math.hypot(b[0]-tx,b[2]-tz); if(d<best){best=d;nearest=b;}}
+        if(nearest!=null && best<2.2) placedBlocks.remove(nearest);
+    }
     public void fireRemotePaint(float px,float pz,float angle){paintX=px+(float)Math.sin(angle)*2f; paintZ=pz-(float)Math.cos(angle)*2f; paintFlash=24;}
 
     private static class Mesh {
