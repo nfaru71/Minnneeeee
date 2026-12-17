@@ -196,6 +196,7 @@ public class MainActivity extends Activity {
                 lastLookX=e.getX(); lastLookY=e.getY();
                 yaw += dx*.006f;
                 renderer.setYaw(yaw);
+                renderer.addPitch(-dy*.0045f);
                 return true;
             }
             if(e.getAction()==MotionEvent.ACTION_UP || e.getAction()==MotionEvent.ACTION_CANCEL) { looking=false; return true; }
@@ -230,7 +231,7 @@ public class MainActivity extends Activity {
         remove.setOnClickListener(v -> {
             if(renderer.isBuildMode()) {
                 float[] b=renderer.removeBlock();
-                if(b!=null) sendLine("R|"+playerId+"|"+b[0]+"|"+b[2]);
+                if(b!=null) sendLine("R|"+playerId+"|"+b[0]+"|"+b[1]+"|"+b[2]);
                 saveWorld();
             }
         });
@@ -327,8 +328,8 @@ public class MainActivity extends Activity {
     private void sendWorldSnapshot(PrintWriter out) {
         VoxelRenderer current=renderer;
         if(current==null || out==null)return;
-        float[] pos=current.getPosition();
-        out.println("P|HOST|"+pos[0]+"|"+pos[1]+"|"+yaw);
+        // The regular 100 ms position broadcast sends the real host player.
+        // Do not create a fake HOST avatar on every joining client.
         String saved=current.saveBlocks();
         if(!saved.isEmpty()) for(String row:saved.split(";")) {
             String[] v=row.split(",");
@@ -407,7 +408,8 @@ public class MainActivity extends Activity {
                 saveWorld();
             }
             else if(p[0].equals("R") && p.length>=4 && !p[1].equals(playerId)) {
-                renderer.removeRemoteBlock(Float.parseFloat(p[2]),Float.parseFloat(p[3]));
+                if(p.length>=5) renderer.removeRemoteBlock(Float.parseFloat(p[2]),Float.parseFloat(p[3]),Float.parseFloat(p[4]));
+                else renderer.removeRemoteBlock(Float.parseFloat(p[2]),Float.NaN,Float.parseFloat(p[3]));
                 saveWorld();
             }
         } catch(Exception ignored) {}
