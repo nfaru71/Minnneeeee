@@ -55,6 +55,7 @@ public class MainActivity extends Activity {
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data) {
         super.onActivityResult(requestCode,resultCode,data);
         if(requestCode!=PICK_PHOTO || resultCode!=RESULT_OK || data==null || data.getData()==null)return;
+        Uri uri=data.getData();
         try { getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch(Exception ignored) {}
         getSharedPreferences("alleyverse_world",MODE_PRIVATE).edit().putString("photo_uri",uri.toString()).apply();
         loadPhoto(uri);
