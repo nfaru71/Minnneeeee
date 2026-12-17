@@ -1,6 +1,8 @@
 package com.alleyverse;
 
 import android.opengl.GLES20;
+import android.graphics.Bitmap;
+import android.opengl.GLUtils;
 import android.opengl.GLSurfaceView;
 import android.opengl.Matrix;
 import java.nio.*;
@@ -15,6 +17,15 @@ public class VoxelRenderer implements GLSurfaceView.Renderer {
     private static final String FRAGMENT =
         "precision mediump float; varying vec3 vColor; void main(){ gl_FragColor=vec4(vColor,1.0); }";
     private int program, posLoc, colorLoc, mvpLoc;
+    private int photoProgram, photoTexture=-1;
+    private volatile Bitmap pendingPhoto;
+    private FloatBuffer photoBuffer;
+    private static final String PHOTO_VERTEX =
+        "attribute vec3 aPos; attribute vec2 aUv; uniform mat4 uMVP; varying vec2 vUv; " +
+        "void main(){ gl_Position=uMVP*vec4(aPos,1.0); vUv=aUv; }";
+    private static final String PHOTO_FRAGMENT =
+        "precision mediump float; varying vec2 vUv; uniform sampler2D uTexture; " +
+        "void main(){ gl_FragColor=texture2D(uTexture,vUv); }";
     private FloatBuffer worldBuffer;
     private int worldCount;
     private final float[] projection=new float[16], view=new float[16], vp=new float[16], model=new float[16], mvp=new float[16];
@@ -36,6 +47,10 @@ public class VoxelRenderer implements GLSurfaceView.Renderer {
         posLoc=GLES20.glGetAttribLocation(program,"aPos");
         colorLoc=GLES20.glGetAttribLocation(program,"aColor");
         mvpLoc=GLES20.glGetUniformLocation(program,"uMVP");
+        int pvs=compile(GLES20.GL_VERTEX_SHADER,PHOTO_VERTEX), pfs=compile(GLES20.GL_FRAGMENT_SHADER,PHOTO_FRAGMENT);
+        photoProgram=GLES20.glCreateProgram();
+        GLES20.glAttachShader(photoProgram,pvs); GLES20.glAttachShader(photoProgram,pfs); GLES20.glLinkProgram(photoProgram);
+        photoBuffer=photoQuad();
         buildWorld();
     }
 
@@ -54,10 +69,24 @@ public class VoxelRenderer implements GLSurfaceView.Renderer {
     @Override public void onDrawFrame(GL10 gl) {
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT|GLES20.GL_DEPTH_BUFFER_BIT);
         GLES20.glUseProgram(program);
+        Bitmap photo=pendingPhoto;
+        if(photo!=null) {
+            pendingPhoto=null;
+            if(photoTexture!=-1) GLES20.glDeleteTextures(1,new int[]{photoTexture},0);
+            int[] ids=new int[1]; GLES20.glGenTextures(1,ids,0); photoTexture=ids[0];
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,photoTexture);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MIN_FILTER,GLES20.GL_LINEAR);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MAG_FILTER,GLES20.GL_LINEAR);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_WRAP_S,GLES20.GL_CLAMP_TO_EDGE);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_WRAP_T,GLES20.GL_CLAMP_TO_EDGE);
+            GLUtils.texImage2D(GLES20.GL_TEXTURE_2D,0,photo,0);
+            photo.recycle();
+        }
         float dx=(float)Math.sin(yaw), dz=-(float)Math.cos(yaw);
         Matrix.setLookAtM(view,0,x,1.62f,z,x+dx,1.55f,z+dz,0,1,0);
         Matrix.multiplyMM(vp,0,projection,0,view,0);
         draw(worldBuffer,worldCount,identity());
+        if(photoTexture!=-1) drawPhoto();
         for(float[] p:remote.values()) {
             float[] transform=identity();
             Matrix.translateM(transform,0,p[0],0.65f,p[1]);
@@ -86,6 +115,33 @@ public class VoxelRenderer implements GLSurfaceView.Renderer {
     }
 
     private float[] identity(){float[] m=new float[16];Matrix.setIdentityM(m,0);return m;}
+
+    private FloatBuffer photoQuad() {
+        float[] v={-1.5f,0.65f,-1.0f,0f,1f, 1.5f,0.65f,-1.0f,1f,1f,
+                   1.5f,2.95f,-1.0f,1f,0f, -1.5f,0.65f,-1.0f,0f,1f,
+                   1.5f,2.95f,-1.0f,1f,0f, -1.5f,2.95f,-1.0f,0f,0f};
+        ByteBuffer bb=ByteBuffer.allocateDirect(v.length*4).order(ByteOrder.nativeOrder());
+        FloatBuffer fb=bb.asFloatBuffer(); fb.put(v).position(0); return fb;
+    }
+    private void drawPhoto() {
+        GLES20.glUseProgram(photoProgram);
+        int p=GLES20.glGetAttribLocation(photoProgram,"aPos");
+        int uv=GLES20.glGetAttribLocation(photoProgram,"aUv");
+        int m=GLES20.glGetUniformLocation(photoProgram,"uMVP");
+        Matrix.multiplyMM(mvp,0,vp,0,identity(),0);
+        GLES20.glUniformMatrix4fv(m,1,false,mvp,0);
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,photoTexture);
+        GLES20.glUniform1i(GLES20.glGetUniformLocation(photoProgram,"uTexture"),0);
+        photoBuffer.position(0); GLES20.glEnableVertexAttribArray(p);
+        GLES20.glVertexAttribPointer(p,3,GLES20.GL_FLOAT,false,20,photoBuffer);
+        photoBuffer.position(3); GLES20.glEnableVertexAttribArray(uv);
+        GLES20.glVertexAttribPointer(uv,2,GLES20.GL_FLOAT,false,20,photoBuffer);
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLES,0,6);
+        GLES20.glDisableVertexAttribArray(p); GLES20.glDisableVertexAttribArray(uv);
+        GLES20.glUseProgram(program);
+    }
+    public void setPhotoBitmap(Bitmap bitmap) { pendingPhoto=bitmap; }
 
     private void draw(FloatBuffer buffer,int count,float[] transform) {
         Matrix.multiplyMM(mvp,0,vp,0,transform,0);
@@ -160,17 +216,32 @@ public class VoxelRenderer implements GLSurfaceView.Renderer {
     }
     public void setBuildMode(boolean enabled){buildMode=enabled;}
     public boolean isBuildMode(){return buildMode;}
-    public void placeBlock(){
+    public float[] placeBlock(){
         float bx=(float)Math.round(x+Math.sin(yaw)*2.5f);
         float bz=(float)Math.round(z-Math.cos(yaw)*2.5f);
-        placedBlocks.add(new float[]{bx,0.5f,bz,0.72f,0.48f,0.30f});
+        float[] block=new float[]{bx,0.5f,bz,0.72f,0.48f,0.30f};
+        placedBlocks.add(block); return block.clone();
     }
-    public void removeBlock(){
-        if(placedBlocks.isEmpty()) return;
+    public float[] removeBlock(){
+        if(placedBlocks.isEmpty()) return null;
         float tx=x+(float)Math.sin(yaw)*2.5f, tz=z-(float)Math.cos(yaw)*2.5f;
         float[] nearest=null; double best=Double.MAX_VALUE;
         for(float[] b:placedBlocks){double d=Math.hypot(b[0]-tx,b[2]-tz); if(d<best){best=d;nearest=b;}}
-        if(nearest!=null && best<2.2) placedBlocks.remove(nearest);
+        if(nearest!=null && best<2.2) { placedBlocks.remove(nearest); return nearest.clone(); }
+        return null;
+    }
+    public void addRemoteBlock(float[] block){ if(block!=null && block.length>=6) placedBlocks.add(block.clone()); }
+    public void removeRemoteBlock(float bx,float bz){
+        for(float[] b:placedBlocks) if(Math.abs(b[0]-bx)<0.1f && Math.abs(b[2]-bz)<0.1f){placedBlocks.remove(b);break;}
+    }
+    public String saveBlocks(){
+        StringBuilder out=new StringBuilder();
+        for(float[] b:placedBlocks){if(out.length()>0)out.append(';');for(int i=0;i<6;i++){if(i>0)out.append(',');out.append(b[i]);}}
+        return out.toString();
+    }
+    public void loadBlocks(String data){
+        placedBlocks.clear(); if(data==null || data.isEmpty())return;
+        for(String row:data.split(";")) try {String[] v=row.split(",");if(v.length==6){float[] b=new float[6];for(int i=0;i<6;i++)b[i]=Float.parseFloat(v[i]);placedBlocks.add(b);}}catch(Exception ignored){}
     }
     public void fireRemotePaint(float px,float pz,float angle){
         float dx=(float)Math.sin(angle), dz=-(float)Math.cos(angle);
