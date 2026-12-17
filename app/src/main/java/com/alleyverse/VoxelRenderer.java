@@ -36,6 +36,13 @@ public class VoxelRenderer implements GLSurfaceView.Renderer {
     private final java.util.List<float[]> projectiles = new java.util.concurrent.CopyOnWriteArrayList<>();
     private final java.util.List<float[]> placedBlocks = new java.util.concurrent.CopyOnWriteArrayList<>();
     private volatile boolean buildMode = false;
+    private volatile int selectedMaterial=0;
+    private static final float[][] MATERIALS={
+        {0.72f,0.48f,0.30f},{0.28f,0.62f,0.30f},{0.48f,0.50f,0.54f},
+        {0.70f,0.70f,0.66f},{0.25f,0.48f,0.76f},{0.48f,0.28f,0.16f},
+        {0.80f,0.72f,0.32f},{0.18f,0.68f,0.68f}
+    };
+    private static final String[] MATERIAL_NAMES={"آجر","چمن","سنگ","سیمان","آبی","چوب","شن","فیروزه‌ای"};
 
     @Override public void onSurfaceCreated(GL10 gl,EGLConfig config) {
         GLES20.glClearColor(0.52f,0.75f,0.91f,1f);
@@ -219,14 +226,24 @@ public class VoxelRenderer implements GLSurfaceView.Renderer {
     public float[] placeBlock(){
         float bx=(float)Math.round(x+Math.sin(yaw)*2.5f);
         float bz=(float)Math.round(z-Math.cos(yaw)*2.5f);
-        float[] block=new float[]{bx,0.5f,bz,0.72f,0.48f,0.30f};
+        float top=-0.5f;
+        for(float[] b:placedBlocks) if(Math.abs(b[0]-bx)<0.1f && Math.abs(b[2]-bz)<0.1f) top=Math.max(top,b[1]);
+        float[] c=MATERIALS[selectedMaterial];
+        float[] block=new float[]{bx,top+1f,bz,c[0],c[1],c[2]};
         placedBlocks.add(block); return block.clone();
+    }
+    public String cycleMaterial(){
+        selectedMaterial=(selectedMaterial+1)%MATERIALS.length;
+        return MATERIAL_NAMES[selectedMaterial];
     }
     public float[] removeBlock(){
         if(placedBlocks.isEmpty()) return null;
         float tx=x+(float)Math.sin(yaw)*2.5f, tz=z-(float)Math.cos(yaw)*2.5f;
         float[] nearest=null; double best=Double.MAX_VALUE;
-        for(float[] b:placedBlocks){double d=Math.hypot(b[0]-tx,b[2]-tz); if(d<best){best=d;nearest=b;}}
+        for(float[] b:placedBlocks){
+            double d=Math.hypot(b[0]-tx,b[2]-tz);
+            if(d<best || (Math.abs(d-best)<0.001 && nearest!=null && b[1]>nearest[1])){best=d;nearest=b;}
+        }
         if(nearest!=null && best<2.2) { placedBlocks.remove(nearest); return nearest.clone(); }
         return null;
     }
