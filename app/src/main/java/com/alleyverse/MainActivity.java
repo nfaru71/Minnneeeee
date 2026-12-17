@@ -55,10 +55,12 @@ public class MainActivity extends Activity {
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data) {
         super.onActivityResult(requestCode,resultCode,data);
         if(requestCode!=PICK_PHOTO || resultCode!=RESULT_OK || data==null || data.getData()==null)return;
-        Uri uri=data.getData();
-        try {
-            getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        } catch(Exception ignored) {}
+        try { getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch(Exception ignored) {}
+        getSharedPreferences("alleyverse_world",MODE_PRIVATE).edit().putString("photo_uri",uri.toString()).apply();
+        loadPhoto(uri);
+    }
+
+    private void loadPhoto(Uri uri) {
         network.execute(() -> {
             try {
                 BitmapFactory.Options bounds=new BitmapFactory.Options(); bounds.inJustDecodeBounds=true;
@@ -248,6 +250,8 @@ public class MainActivity extends Activity {
         setContentView(root);
         String saved=getSharedPreferences("alleyverse_world",MODE_PRIVATE).getString("blocks","");
         renderer.loadBlocks(saved);
+        String photoUri=getSharedPreferences("alleyverse_world",MODE_PRIVATE).getString("photo_uri",null);
+        if(photoUri!=null) loadPhoto(Uri.parse(photoUri));
         tick.start();
     }
 
