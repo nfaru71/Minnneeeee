@@ -124,9 +124,10 @@ public class VoxelRenderer implements GLSurfaceView.Renderer {
     private float[] identity(){float[] m=new float[16];Matrix.setIdentityM(m,0);return m;}
 
     private FloatBuffer photoQuad() {
-        float[] v={-1.5f,0.65f,-1.0f,0f,1f, 1.5f,0.65f,-1.0f,1f,1f,
-                   1.5f,2.95f,-1.0f,1f,0f, -1.5f,0.65f,-1.0f,0f,1f,
-                   1.5f,2.95f,-1.0f,1f,0f, -1.5f,2.95f,-1.0f,0f,0f};
+        // A wall-mounted photo panel on the left-hand building facade.
+        float[] v={-4.02f,0.65f,0.5f,0f,1f, -4.02f,0.65f,-2.5f,1f,1f,
+                   -4.02f,2.95f,-2.5f,1f,0f, -4.02f,0.65f,0.5f,0f,1f,
+                   -4.02f,2.95f,-2.5f,1f,0f, -4.02f,2.95f,0.5f,0f,0f};
         ByteBuffer bb=ByteBuffer.allocateDirect(v.length*4).order(ByteOrder.nativeOrder());
         FloatBuffer fb=bb.asFloatBuffer(); fb.put(v).position(0); return fb;
     }
