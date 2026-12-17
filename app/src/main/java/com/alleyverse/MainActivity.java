@@ -341,7 +341,7 @@ public class MainActivity extends Activity {
                 socket=s;
                 writer=new BufferedWriter(new OutputStreamWriter(s.getOutputStream(),"UTF-8"));
                 runOnUiThread(() -> { if(status!=null) status.setText("متصل به میزبان: "+address); });
-                readSocket(s, writer);
+                readSocket(s, null);
             } catch(Exception e) {
                 runOnUiThread(() -> Toast.makeText(this,"اتصال ناموفق: "+e.getMessage(),Toast.LENGTH_LONG).show());
             }
