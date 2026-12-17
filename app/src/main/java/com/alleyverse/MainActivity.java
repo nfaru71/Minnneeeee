@@ -169,6 +169,18 @@ public class MainActivity extends Activity {
         paint.setOnClickListener(v -> { renderer.firePaint(); float[] p=renderer.getPosition(); sendLine("B|"+playerId+"|"+p[0]+"|"+p[1]+"|"+yaw); });
         Button chat = hudButton("چت", Gravity.RIGHT | Gravity.BOTTOM, 105, 18, 76, 64);
         chat.setOnClickListener(v -> openChat());
+        Button build = hudButton("ساخت", Gravity.RIGHT | Gravity.BOTTOM, 192, 18, 76, 64);
+        build.setOnClickListener(v -> {
+            boolean enabled=!renderer.isBuildMode();
+            renderer.setBuildMode(enabled);
+            Toast.makeText(this, enabled ? "حالت ساخت فعال شد" : "حالت ساخت خاموش شد", Toast.LENGTH_SHORT).show();
+        });
+        Button place = hudButton("+", Gravity.RIGHT | Gravity.BOTTOM, 279, 18, 64, 64);
+        place.setTextSize(25);
+        place.setOnClickListener(v -> { if(renderer.isBuildMode()) renderer.placeBlock(); else Toast.makeText(this,"اول حالت ساخت را فعال کن",Toast.LENGTH_SHORT).show(); });
+        Button remove = hudButton("−", Gravity.RIGHT | Gravity.BOTTOM, 352, 18, 64, 64);
+        remove.setTextSize(25);
+        remove.setOnClickListener(v -> { if(renderer.isBuildMode()) renderer.removeBlock(); });
         status = new TextView(this);
         status.setText("ALLEYVERSE  •  تک‌نفره");
         status.setTextColor(Color.WHITE);
