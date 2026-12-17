@@ -172,7 +172,11 @@ public class VoxelRenderer implements GLSurfaceView.Renderer {
         for(float[] b:placedBlocks){double d=Math.hypot(b[0]-tx,b[2]-tz); if(d<best){best=d;nearest=b;}}
         if(nearest!=null && best<2.2) placedBlocks.remove(nearest);
     }
-    public void fireRemotePaint(float px,float pz,float angle){paintX=px+(float)Math.sin(angle)*2f; paintZ=pz-(float)Math.cos(angle)*2f; paintFlash=24;}
+    public void fireRemotePaint(float px,float pz,float angle){
+        float dx=(float)Math.sin(angle), dz=-(float)Math.cos(angle);
+        projectiles.add(new float[]{px,1.55f,pz,dx*0.32f,0.015f,dz*0.32f,90});
+        paintX=px+dx*2f; paintZ=pz+dz*2f; paintFlash=8;
+    }
 
     private static class Mesh {
         private final java.util.ArrayList<Float> data=new java.util.ArrayList<>();
