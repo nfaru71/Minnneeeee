@@ -30,6 +30,9 @@ public class VoxelRenderer implements GLSurfaceView.Renderer {
     private int worldCount;
     private final float[] projection=new float[16], view=new float[16], vp=new float[16], model=new float[16], mvp=new float[16];
     private volatile float x=0, z=7, yaw=0, pitch=0;
+    private volatile float playerY=0f, verticalVelocity=0f;
+    private volatile boolean grounded=true;
+    private FloatBuffer texturedCube;
     private final ConcurrentHashMap<String,float[]> remote=new ConcurrentHashMap<>();
     private volatile int paintFlash=0;
     private volatile float paintX, paintZ;
@@ -58,6 +61,7 @@ public class VoxelRenderer implements GLSurfaceView.Renderer {
         photoProgram=GLES20.glCreateProgram();
         GLES20.glAttachShader(photoProgram,pvs); GLES20.glAttachShader(photoProgram,pfs); GLES20.glLinkProgram(photoProgram);
         photoBuffer=photoQuad();
+        texturedCube=makeTexturedCube();
         buildWorld();
     }
 
@@ -92,7 +96,7 @@ public class VoxelRenderer implements GLSurfaceView.Renderer {
         float dx=(float)(Math.sin(yaw)*Math.cos(pitch));
         float dz=(float)(-Math.cos(yaw)*Math.cos(pitch));
         float dy=(float)Math.sin(pitch);
-        Matrix.setLookAtM(view,0,x,1.62f,z,x+dx,1.62f+dy,z+dz,0,1,0);
+        Matrix.setLookAtM(view,0,x,1.62f+playerY,z,x+dx,1.62f+playerY+dy,z+dz,0,1,0);
         Matrix.multiplyMM(vp,0,projection,0,view,0);
         draw(worldBuffer,worldCount,identity());
         if(photoTexture!=-1) drawPhoto();
@@ -112,7 +116,8 @@ public class VoxelRenderer implements GLSurfaceView.Renderer {
         projectiles.removeIf(p -> p[6] <= 0 || Math.abs(p[0]-x)>30 || Math.abs(p[2]-z)>30);
         for (float[] block : placedBlocks) {
             float[] t=identity(); Matrix.translateM(t,0,block[0],block[1],block[2]);
-            draw(cubeBuffer(block[3],block[4],block[5]),36,t);
+            if(photoTexture!=-1) drawTexturedCube(t);
+            else draw(cubeBuffer(block[3],block[4],block[5]),36,t);
         }
         if(paintFlash>0) {
             float[] t=identity();
@@ -133,6 +138,28 @@ public class VoxelRenderer implements GLSurfaceView.Renderer {
         ByteBuffer bb=ByteBuffer.allocateDirect(v.length*4).order(ByteOrder.nativeOrder());
         FloatBuffer fb=bb.asFloatBuffer(); fb.put(v).position(0); return fb;
     }
+    private FloatBuffer makeTexturedCube() {
+        float[] p={
+        -0.5f,-0.5f,0.5f,0,1, 0.5f,-0.5f,0.5f,1,1, 0.5f,0.5f,0.5f,1,0, -0.5f,-0.5f,0.5f,0,1, 0.5f,0.5f,0.5f,1,0, -0.5f,0.5f,0.5f,0,0,
+        0.5f,-0.5f,-0.5f,0,1, -0.5f,-0.5f,-0.5f,1,1, -0.5f,0.5f,-0.5f,1,0, 0.5f,-0.5f,-0.5f,0,1, -0.5f,0.5f,-0.5f,1,0, 0.5f,0.5f,-0.5f,0,0,
+        -0.5f,-0.5f,-0.5f,0,1, -0.5f,-0.5f,0.5f,1,1, -0.5f,0.5f,0.5f,1,0, -0.5f,-0.5f,-0.5f,0,1, -0.5f,0.5f,0.5f,1,0, -0.5f,0.5f,-0.5f,0,0,
+        0.5f,-0.5f,0.5f,0,1, 0.5f,-0.5f,-0.5f,1,1, 0.5f,0.5f,-0.5f,1,0, 0.5f,-0.5f,0.5f,0,1, 0.5f,0.5f,-0.5f,1,0, 0.5f,0.5f,0.5f,0,0,
+        -0.5f,0.5f,0.5f,0,1, 0.5f,0.5f,0.5f,1,1, 0.5f,0.5f,-0.5f,1,0, -0.5f,0.5f,0.5f,0,1, 0.5f,0.5f,-0.5f,1,0, -0.5f,0.5f,-0.5f,0,0,
+        -0.5f,-0.5f,-0.5f,0,1, 0.5f,-0.5f,-0.5f,1,1, 0.5f,-0.5f,0.5f,1,0, -0.5f,-0.5f,-0.5f,0,1, 0.5f,-0.5f,0.5f,1,0, -0.5f,-0.5f,0.5f,0,0};
+        ByteBuffer bb=ByteBuffer.allocateDirect(p.length*4).order(ByteOrder.nativeOrder()); FloatBuffer fb=bb.asFloatBuffer(); fb.put(p).position(0); return fb;
+    }
+    private void drawTexturedCube(float[] transform) {
+        GLES20.glUseProgram(photoProgram);
+        int p=GLES20.glGetAttribLocation(photoProgram,"aPos"), uv=GLES20.glGetAttribLocation(photoProgram,"aUv");
+        Matrix.multiplyMM(mvp,0,vp,0,transform,0); GLES20.glUniformMatrix4fv(GLES20.glGetUniformLocation(photoProgram,"uMVP"),1,false,mvp,0);
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0); GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,photoTexture);
+        GLES20.glUniform1i(GLES20.glGetUniformLocation(photoProgram,"uTexture"),0);
+        texturedCube.position(0); GLES20.glEnableVertexAttribArray(p); GLES20.glVertexAttribPointer(p,3,GLES20.GL_FLOAT,false,20,texturedCube);
+        texturedCube.position(3); GLES20.glEnableVertexAttribArray(uv); GLES20.glVertexAttribPointer(uv,2,GLES20.GL_FLOAT,false,20,texturedCube);
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLES,0,36); GLES20.glDisableVertexAttribArray(p); GLES20.glDisableVertexAttribArray(uv);
+        GLES20.glUseProgram(program);
+    }
+
     private void drawPhoto() {
         GLES20.glUseProgram(photoProgram);
         int p=GLES20.glGetAttribLocation(photoProgram,"aPos");
@@ -210,13 +237,17 @@ public class VoxelRenderer implements GLSurfaceView.Renderer {
     public void setYaw(float value){yaw=value;}
     public void addPitch(float delta){pitch=Math.max(-0.75f,Math.min(0.75f,pitch+delta));}
     public synchronized void move(float side,float forward) {
-        float speed=0.105f;
-        float fx=(float)Math.sin(yaw), fz=-(float)Math.cos(yaw);
+        float speed=0.105f, fx=(float)Math.sin(yaw), fz=-(float)Math.cos(yaw);
         float rx=(float)Math.cos(yaw), rz=(float)Math.sin(yaw);
-        float nx=x+(rx*side+fx*(-forward))*speed;
-        float nz=z+(rz*side+fz*(-forward))*speed;
-        x=Math.max(-3.35f,Math.min(3.35f,nx));
-        z=Math.max(-27f,Math.min(16f,nz));
+        float nx=Math.max(-3.35f,Math.min(3.35f,x+(rx*side+fx*(-forward))*speed));
+        float nz=Math.max(-27f,Math.min(16f,z+(rz*side+fz*(-forward))*speed));
+        if(!collides(nx,nz)){x=nx;z=nz;}
+        if(!grounded){verticalVelocity-=0.018f;playerY+=verticalVelocity;if(playerY<=0){playerY=0;verticalVelocity=0;grounded=true;}}
+    }
+    public synchronized void jump(){if(grounded){verticalVelocity=0.22f;grounded=false;}}
+    private boolean collides(float px,float pz){
+        for(float[] b:placedBlocks) if(Math.abs(px-b[0])<0.82f && Math.abs(pz-b[2])<0.82f && playerY<b[1]+0.5f && playerY+1.7f>b[1]-0.5f)return true;
+        return false;
     }
     public float[] getPosition(){return new float[]{x,z};}
     public void setRemote(String id,float px,float pz,float angle){remote.put(id,new float[]{px,pz,angle});}
